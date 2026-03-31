@@ -1,137 +1,157 @@
 package com.zcy.newreader.ui.composable
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemContentType
+import androidx.paging.compose.itemKey
 import com.zcy.newreader.ui.data.UiItem
 import com.zcy.newreader.ui.viewmodel.FeedViewModel
-import com.zcy.newreader.ui.viewmodel.LoadState
+import com.zcy.newreader.ui.viewmodel.ShortLoadState
 
 
 @Composable
-fun FeedScreen(modifier: Modifier, viewModel: FeedViewModel = hiltViewModel()) {
+fun FeedScreen(modifier: Modifier, viewModel: FeedViewModel = viewModel()) {
     // 收集状态
     val contentState by viewModel.contentState.collectAsState()
-    val recState by viewModel.recState.collectAsState()
+    val recPagingItems = viewModel.recommendationFlow.collectAsLazyPagingItems()
 
-    // 【核心逻辑】根据当前状态动态构建列表数据
-    // 每次状态变化，这个列表都会重新构建，从而触发 LazyColumn 刷新
-    val displayItems = buildDisplayList(contentState, recState)
-
+    val lazyListState = rememberLazyListState()
+    lazyListState.apply {
+        val firstVisibleItemIndex1 = lazyListState.firstVisibleItemIndex
+        println("firstVisibleItemIndex1$firstVisibleItemIndex1")
+    }
     LazyColumn(
-        modifier = modifier.background(Color.Gray),
+        modifier = modifier
+            .fillMaxSize(),
+        state = lazyListState,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(
-            items = displayItems,
-            // 必须提供稳定的 Key，否则切换 Loading->Data 时会有闪烁或动画异常
-            key = { item ->
-                when (item) {
-                    is UiItem.ContentItem -> "content_${item.id}"
-                    is UiItem.RecommendationItem -> "rec_${item.id}"
-                    is UiItem.RecommendationHeader -> "rec_header"
-                    is UiItem.ContentLoadingPlaceholder -> "content_loading"
-                    is UiItem.RecommendationLoadingPlaceholder -> "rec_loading"
-                    is UiItem.ErrorItem -> "error_${item.message}"
-                    else -> ""
+        // --- 处理主要内容 ---
+        when (contentState) {
+            is ShortLoadState.Loading -> {
+                item {
+                    FeedLoading()
                 }
             }
-        ) { item ->
-            when (item) {
-                is UiItem.ContentItem -> ContentCard(item)
-                is UiItem.RecommendationHeader -> SectionHeader(title = "猜你喜欢")
-                is UiItem.RecommendationItem -> RecCard(item)
 
-                // 渲染占位符 (Skeleton)
-                UiItem.ContentLoadingPlaceholder -> ContentSkeleton()
-                UiItem.RecommendationLoadingPlaceholder -> RecSkeleton()
+            is ShortLoadState.Success -> {
+                val contents = (contentState as ShortLoadState.Success).data
+                items(contents, key = { it.bookBean.id }) { ContentCard(it) }
 
-                is UiItem.ErrorItem -> ErrorText(item.message)
-                else -> {}
+                // --- 处理推荐模块 ---
+                // 只有当推荐列表有数据或正在加载时才显示 Header
+                item { SectionHeader(title = "猜你喜欢") }
+
+                // 使用 items 扩展函数直接渲染 PagingData
+                items(
+                    count = recPagingItems.itemCount,
+                    key = recPagingItems.itemKey { it.bookBean.id }, // 必须提供 Key
+                    contentType = recPagingItems.itemContentType { "recommendation" }
+                ) { index ->
+                    val item = recPagingItems[index]
+                    if (item != null) {
+                        RecommentBookCard(item)
+                    } else {
+                        // 这里处理 null 情况（通常发生在占位符开启时，我们关了所以很少见）
+                        Box(modifier = Modifier.height(60.dp))
+                    }
+                }
+            }
+
+            is ShortLoadState.Error -> item { Text("主内容加载失败") }
+            is ShortLoadState.Idle -> {}
+        }
+
+        // --- 底部 Footer (Paging 3 专属 LoadState) ---
+        // 监听 Paging 的加载状态
+        recPagingItems.apply {
+            when {
+                // 正在加载下一页
+                loadState.append is LoadState.Loading -> {
+                    item { LoadingFooter() }
+                }
+                // 加载出错
+                loadState.append is LoadState.Error -> {
+                    item {
+                        ErrorFooter(onRetry = { retry() })
+                    }
+                }
+                // 数据为空（第一页就空）
+                loadState.refresh is LoadState.Error -> {
+                    // 处理第一页加载失败
+                }
             }
         }
     }
 }
 
-// 构建列表的逻辑函数
-private fun buildDisplayList(
-    contentState: LoadState<List<UiItem.ContentItem>>,
-    recState: LoadState<List<UiItem.RecommendationItem>>
-): List<UiItem> {
-    val list = mutableListOf<UiItem>()
-
-    // 1. 处理主要内容区域
-    when (contentState) {
-        is LoadState.Loading -> {
-            // 内容加载中：添加一个或多个占位符，保持布局高度稳定
-            list.add(UiItem.ContentLoadingPlaceholder)
-        }
-
-        is LoadState.Success -> {
-            // 内容成功：添加真实数据
-            list.addAll(contentState.data)
-
-            // 2. 只有当内容成功后，才考虑展示推荐区域
-            // 如果推荐还在加载中
-            if (recState is LoadState.Loading || recState is LoadState.Idle) {
-                list.add(UiItem.RecommendationHeader)
-                list.add(UiItem.RecommendationLoadingPlaceholder)
-            } else if (recState is LoadState.Success) {
-                // 推荐也成功了
-                if (recState.data.isNotEmpty()) {
-                    list.add(UiItem.RecommendationHeader)
-                    list.addAll(recState.data)
-                }
-            } else if (recState is LoadState.Error) {
-                // 推荐失败，可选：显示错误或忽略
-            }
-        }
-
-        is LoadState.Error -> {
-            list.add(UiItem.ErrorItem(contentState.msg))
-        }
-
-        is LoadState.Idle -> {
-            // 初始状态，可根据需求决定是否显示加载
-            list.add(UiItem.ContentLoadingPlaceholder)
-        }
-    }
-
-    return list
-}
-
-// --- 具体的 Composable 组件 (简化版) ---
+// --- 简单的 Footer 组件 ---
 @Composable
-fun ContentCard(item: UiItem.ContentItem) {
-    Card(modifier = Modifier
-        .fillMaxWidth()
-        .height(1000.dp)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(text = item.text, fontWeight = FontWeight.Bold)
-            Text(text = item.text)
+fun LoadingFooter() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(24.dp)
+        )
+    }
+}
+
+@Composable
+fun ErrorFooter(onRetry: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+    ) {
+        Button(onClick = onRetry, modifier = Modifier.align(Alignment.Center)) {
+            Text("点击重试")
         }
     }
+}
+
+@Composable
+fun FeedLoading(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            modifier = modifier.fillMaxSize(),
+            text = "Loading...",
+            fontSize = TextUnit(40f, TextUnitType.Sp)
+        )
+    }
+
 }
 
 @Composable
@@ -144,36 +164,13 @@ fun SectionHeader(title: String) {
 }
 
 @Composable
-fun RecCard(item: UiItem.RecommendationItem) {
+fun RecommentBookCard(item: UiItem.RecommendationItem) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color.LightGray)
     ) {
-        Text(text = item.recTitle, modifier = Modifier.padding(16.dp))
+        val book = item.bookBean
+        val text = "${book.title}${book.id}"
+        Text(text = text, modifier = Modifier.padding(16.dp))
     }
-}
-
-@Composable
-fun ContentSkeleton() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(100.dp)
-            .background(Color.LightGray)
-    ) {}
-}
-
-@Composable
-fun RecSkeleton() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(60.dp)
-            .background(Color.Gray)
-    ) {}
-}
-
-@Composable
-fun ErrorText(msg: String) {
-    Text(text = "加载失败: $msg", color = Color.Red)
 }

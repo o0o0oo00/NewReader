@@ -1,17 +1,19 @@
 package com.zcy.newreader.ui.data
 
+import com.zcy.newreader.data.BookBean
+
 
 sealed class UiItem {
     data class Title(val title: String) : UiItem()
     data class Label(val title: String) : UiItem()
-    data class ContentItem(val id: String, val text: String, val isBold: Boolean = false) : UiItem()
+    data class ContentItem(val bookBean: BookBean) : UiItem()
     data class ImageItem(val imageUrl: String, val caption: String) : UiItem()
 
     // 推荐模块标题
     object RecommendationHeader : UiItem()
 
     // 推荐内容项
-    data class RecommendationItem(val id: String, val recTitle: String) : UiItem()
+    data class RecommendationItem(val bookBean: BookBean) : UiItem()
 
     // 通用加载占位符 (用于内容还没回来时的坑位)
     object ContentLoadingPlaceholder : UiItem()
