@@ -2,6 +2,7 @@ package com.zcy.newreader.ui.composable
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -46,7 +46,7 @@ fun FeedScreen(modifier: Modifier, viewModel: FeedViewModel = viewModel()) {
     val lazyListState = rememberLazyListState()
     lazyListState.apply {
         val firstVisibleItemIndex1 = lazyListState.firstVisibleItemIndex
-        println("firstVisibleItemIndex1$firstVisibleItemIndex1")
+        println("firstVisibleItemIndex$firstVisibleItemIndex1")
     }
     LazyColumn(
         modifier = modifier
@@ -66,18 +66,19 @@ fun FeedScreen(modifier: Modifier, viewModel: FeedViewModel = viewModel()) {
             is ShortLoadState.Success -> {
                 val contents = (contentState as ShortLoadState.Success).data
                 item {
-                    ContentCard(contents)
-                }
-
-                // --- 运营活动 ---
-                when (campaignsState) {
-                    is ShortLoadState.Loading -> items(1) { Text("活动加载中") }
-                    is ShortLoadState.Success -> {
-                        val campaigns = (campaignsState as ShortLoadState.Success).data
-                        items(campaigns) { Text("活动 + $it") }
+                    Column() {
+                        ContentCard(contents)
+                        // --- 运营活动 ---
+                        when (campaignsState) {
+                            is ShortLoadState.Loading -> Text("活动加载中")
+                            is ShortLoadState.Success -> {
+                                val campaigns = (campaignsState as ShortLoadState.Success).data
+                                Text("活动 + $campaigns")
+                            }
+                            is ShortLoadState.Error -> Text("活动加载失败")
+                            is ShortLoadState.Idle -> {}
+                        }
                     }
-                    is ShortLoadState.Error -> item { Text("活动加载失败") }
-                    is ShortLoadState.Idle -> {}
                 }
 
                 // --- 处理推荐模块 ---

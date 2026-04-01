@@ -1,7 +1,9 @@
 package com.zcy.newreader
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -22,7 +24,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
         setContent {
             NewReaderTheme {
                 Scaffold(modifier = Modifier.fillMaxSize(), floatingActionButton = {
@@ -40,9 +41,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        // 注册回调
+        // this 是 LifecycleOwner，确保在 Activity 销毁时自动移除回调，防止内存泄漏
+        var lastBackPressTime = 0L
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // 自定义逻辑：双击退出
+                if (System.currentTimeMillis() - lastBackPressTime < 2000) {
+                    finish() // 退出应用
+                } else {
+                    lastBackPressTime = System.currentTimeMillis()
+                    Toast.makeText(this@MainActivity, "再按一次退出", Toast.LENGTH_SHORT).show()
+                    // 注意：这里没有调用 finish()，也没有调用 isEnabled = false，
+                    // 所以这次点击会被“消费”掉，不会执行默认返回行为<websource>source_group_web_7</websource>。
+                }
+            }
+        })
     }
 
-    override fun onBackPressed() {
-        super.onBackPressed()
-    }
 }

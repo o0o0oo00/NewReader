@@ -35,7 +35,7 @@ class ShortRepository {
 
                     // 加载数据的核心方法
                     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, BookBean> {
-                        val page = params.key ?: 1 // 默认从第 1 页开始
+                        val page = params.key ?: 0 // 默认从第 1 页开始
 
                         return try {
                             // 调用 API 获取数据
@@ -43,7 +43,7 @@ class ShortRepository {
 
                             LoadResult.Page(
                                 data = response,
-                                prevKey = if (page == 1) null else page - 1, // 上一页
+                                prevKey = if (page == 0) null else page - 1, // 上一页
                                 nextKey = if (response.isEmpty()) null else page + 1 // 下一页 (如果没有数据则返回 null，停止加载)
                             )
                         } catch (e: Exception) {
