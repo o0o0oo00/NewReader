@@ -12,12 +12,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.zcy.newreader.ui.data.UiItem
+import com.zcy.newreader.ui.UiItem
 
 
 // --- 具体的 Composable 组件 (简化版) ---
 @Composable
 fun ContentCard(item: UiItem.ContentItem) {
+    println("compose content$item")
     Card(
         modifier = Modifier
             .fillMaxWidth()

@@ -14,11 +14,13 @@ class FeedApi() {
 
 class ShortRepository {
     // --- 主要内容：保持原样 (一次性加载) ---
-//    private val api: FeedApi
-    suspend fun getContents(): List<BookBean> {
-        return listOf(1, 2, 3, 4, 5, 6, 7).map {
-            BookBean("$it", "标题", "书")
-        }
+    private val api: ShortApi = ShortApi()
+    suspend fun getContents(): BookBean {
+        return api.getContents()
+    }
+
+    suspend fun getCampaigns(): List<String> {
+        return api.getCampaigns()
     }
 
     // --- 推荐列表：改造为 Pager ---
@@ -37,9 +39,7 @@ class ShortRepository {
 
                         return try {
                             // 调用 API 获取数据
-                            val response = listOf(1, 2, 3, 4, 5).map {
-                                BookBean("${page * 10 + it}", "哈哈哈标题", "内容Content")
-                            }
+                            val response = api.getRecommendations(page)
 
                             LoadResult.Page(
                                 data = response,

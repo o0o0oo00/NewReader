@@ -31,7 +31,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
-import com.zcy.newreader.ui.data.UiItem
+import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.viewmodel.FeedViewModel
 import com.zcy.newreader.ui.viewmodel.ShortLoadState
 
@@ -40,6 +40,7 @@ import com.zcy.newreader.ui.viewmodel.ShortLoadState
 fun FeedScreen(modifier: Modifier, viewModel: FeedViewModel = viewModel()) {
     // 收集状态
     val contentState by viewModel.contentState.collectAsState()
+    val campaignsState by viewModel.campaignsState.collectAsState()
     val recPagingItems = viewModel.recommendationFlow.collectAsLazyPagingItems()
 
     val lazyListState = rememberLazyListState()
@@ -64,7 +65,20 @@ fun FeedScreen(modifier: Modifier, viewModel: FeedViewModel = viewModel()) {
 
             is ShortLoadState.Success -> {
                 val contents = (contentState as ShortLoadState.Success).data
-                items(contents, key = { it.bookBean.id }) { ContentCard(it) }
+                item {
+                    ContentCard(contents)
+                }
+
+                // --- 运营活动 ---
+                when (campaignsState) {
+                    is ShortLoadState.Loading -> items(1) { Text("活动加载中") }
+                    is ShortLoadState.Success -> {
+                        val campaigns = (campaignsState as ShortLoadState.Success).data
+                        items(campaigns) { Text("活动 + $it") }
+                    }
+                    is ShortLoadState.Error -> item { Text("活动加载失败") }
+                    is ShortLoadState.Idle -> {}
+                }
 
                 // --- 处理推荐模块 ---
                 // 只有当推荐列表有数据或正在加载时才显示 Header
@@ -89,6 +103,7 @@ fun FeedScreen(modifier: Modifier, viewModel: FeedViewModel = viewModel()) {
             is ShortLoadState.Error -> item { Text("主内容加载失败") }
             is ShortLoadState.Idle -> {}
         }
+
 
         // --- 底部 Footer (Paging 3 专属 LoadState) ---
         // 监听 Paging 的加载状态

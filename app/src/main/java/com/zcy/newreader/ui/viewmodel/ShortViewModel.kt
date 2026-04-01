@@ -5,9 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.map
-import com.zcy.newreader.ui.data.UiItem
+import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.viewmodel.repository.ShortRepository
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,8 +18,12 @@ class FeedViewModel(val repository: ShortRepository = ShortRepository()) : ViewM
 
     // --- 1. 主要内容 (保持简单 StateFlow) ---
     private val _contentState =
-        MutableStateFlow<ShortLoadState<List<UiItem.ContentItem>>>(ShortLoadState.Loading)
-    val contentState: StateFlow<ShortLoadState<List<UiItem.ContentItem>>> = _contentState.asStateFlow()
+        MutableStateFlow<ShortLoadState<UiItem.ContentItem>>(ShortLoadState.Loading)
+    val contentState: StateFlow<ShortLoadState<UiItem.ContentItem>> = _contentState.asStateFlow()
+
+    private val _campaignsState =
+        MutableStateFlow<ShortLoadState<List<UiItem.CampaignsItem>>>(ShortLoadState.Idle)
+    val campaignsState: StateFlow<ShortLoadState<List<UiItem.CampaignsItem>>> = _campaignsState.asStateFlow()
 
     // --- 2. 推荐列表 (改为 PagingData Flow) ---
     // cachedIn: 确保在 ViewModel 作用域内缓存数据，屏幕旋转不丢失
@@ -42,13 +45,26 @@ class FeedViewModel(val repository: ShortRepository = ShortRepository()) : ViewM
         viewModelScope.launch {
             _contentState.value = ShortLoadState.Loading
             try {
-                delay(2000)
-                val contents = repository.getContents().map {
+                val contents = repository.getContents().let {
                     UiItem.ContentItem(it)
                 }
                 _contentState.value = ShortLoadState.Success(contents)
+                loadCampaigns()
             } catch (e: Exception) {
                 _contentState.value = ShortLoadState.Error(e.message ?: "Error")
+            }
+        }
+    }
+    private fun loadCampaigns() {
+        viewModelScope.launch {
+            _campaignsState.value = ShortLoadState.Loading
+            try {
+                val campaigns = repository.getCampaigns().map {
+                    UiItem.CampaignsItem(it)
+                }
+                _campaignsState.value = ShortLoadState.Success(campaigns)
+            } catch (e: Exception) {
+                _campaignsState.value = ShortLoadState.Error(e.message ?: "Error")
             }
         }
     }
