@@ -1,11 +1,12 @@
 package com.zcy.newreader.ui
 
 import com.zcy.newreader.data.BookBean
+import com.zcy.newreader.data.TextLine
 
 sealed class UiItem {
     data class Title(val title: String) : UiItem()
     data class Label(val title: String) : UiItem()
-    data class ContentItem(val bookBean: BookBean) : UiItem()
+    data class ContentItem(val textLines: List<TextLine>) : UiItem()
     data class CampaignsItem(val string: String) : UiItem()
     data class ImageItem(val imageUrl: String, val caption: String) : UiItem()
 

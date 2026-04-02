@@ -32,12 +32,12 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.zcy.newreader.ui.UiItem
-import com.zcy.newreader.ui.viewmodel.FeedViewModel
+import com.zcy.newreader.ui.viewmodel.ShortViewModel
 import com.zcy.newreader.ui.viewmodel.ShortLoadState
 
 
 @Composable
-fun FeedScreen(modifier: Modifier, viewModel: FeedViewModel = viewModel()) {
+fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
     // 收集状态
     val contentState by viewModel.contentState.collectAsState()
     val campaignsState by viewModel.campaignsState.collectAsState()
