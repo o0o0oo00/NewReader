@@ -2,25 +2,14 @@ package com.zcy.newreader.ui.composable.text
 
 import android.text.StaticLayout
 import android.text.TextPaint
-import androidx.compose.ui.unit.dp
-import com.zcy.newreader.data.BookBean
-import com.zcy.newreader.data.BookChapter
-import com.zcy.newreader.data.ParagraphCommentCount
 import com.zcy.newreader.data.TextChar
 import com.zcy.newreader.data.TextLine
 import com.zcy.newreader.ext.dpToPx
 import com.zcy.newreader.ext.screenWidth
-import kotlin.collections.minus
-import kotlin.collections.plus
-import kotlin.collections.plusAssign
-import kotlin.minus
-import kotlin.plus
-import kotlin.sequences.minus
-import kotlin.sequences.plus
-import kotlin.text.plus
+import com.zcy.newreader.ext.spToPx
 
 val paragraphIndent: String = "　　"//段落缩进
-val paddingStart = 24f.dpToPx()
+val paddingStart = 12f
 val lineSpacing = 11f.dpToPx()
 val paragraphSpacing = 18f.dpToPx().toInt()
 
@@ -43,15 +32,16 @@ fun String.splitChapter(withIndent: Boolean = true): MutableList<String> {
 
 var contentTextPaint = TextPaint().apply {
     isAntiAlias = true
+    textSize = 16f.spToPx()
 }
-
-fun createTextLines(paragraphs: List<String>, chapter: BookBean): List<TextLine> {
+val visibleWidth = screenWidth - (paddingStart.dpToPx() * 2)
+var lineHeight = 0
+fun createTextLines(paragraphs: List<String>): List<TextLine> {
     var lineTop = 8f.dpToPx().toInt()
     var baseLine = contentTextPaint.textSize + lineTop
     val result = mutableListOf<TextLine>()
     paragraphs.forEachIndexed { index, text ->
         if (text.isNotEmpty()) {
-            val visibleWidth = screenWidth - (paddingStart * 2)
             val layout = StaticLayout.Builder.obtain(
                 text,
                 0,
@@ -59,20 +49,13 @@ fun createTextLines(paragraphs: List<String>, chapter: BookBean): List<TextLine>
                 contentTextPaint,
                 visibleWidth.toInt()
             ).build()
-            val lineHeight = layout.getLineBottom(0) - layout.getLineTop(0) + lineSpacing.toInt()
+            lineHeight = layout.getLineBottom(0) - layout.getLineTop(0) + lineSpacing.toInt()
             val lineCount = layout.lineCount
             for (lineIndex in 0 until lineCount) {
                 val words =
                     text.substring(layout.getLineStart(lineIndex), layout.getLineEnd(lineIndex))
 
                 val isLastLine = lineIndex == lineCount - 1
-//                val paragraphCommentCount = if (isLastLine) {
-//                    chapter.paragraphComment.find { it.paragraphIndex == index }?.run {
-//                        val lineRight = layout.getLineRight(lineIndex) + BookConfig.paddingStart
-//                        rect.set(lineRight, lineTop.f, lineRight + 28.dpf, (lineTop + lineHeight).f)
-//                        if (!chapter.paragraphEndVisible) null else this
-//                    }
-//                } else null
 
                 val chars =
                     textChars(lineIndex == lineCount - 1, words, visibleWidth, contentTextPaint)
@@ -89,6 +72,7 @@ fun createTextLines(paragraphs: List<String>, chapter: BookBean): List<TextLine>
                     null
                 )
                 result.add(textLine)
+                println("textLine:$textLine")
                 baseLine += lineHeight
                 lineTop += lineHeight
             }

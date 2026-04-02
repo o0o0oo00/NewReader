@@ -39,6 +39,15 @@ fun Int.dpToPx(): Int = TypedValue.applyDimension(
     TypedValue.COMPLEX_UNIT_DIP, this.toFloat(), Resources.getSystem().displayMetrics
 ).toInt()
 
+fun Float.pxToDp(): Float {
+    val metrics = Resources.getSystem().displayMetrics
+    return this / metrics.density
+}
+
+fun Int.pxToDp(): Int {
+    val metrics = Resources.getSystem().displayMetrics
+    return (this / metrics.density).toInt()
+}
 fun Float.spToPx(): Float = TypedValue.applyDimension(
     TypedValue.COMPLEX_UNIT_SP, this, Resources.getSystem().displayMetrics
 )

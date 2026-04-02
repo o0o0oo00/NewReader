@@ -31,9 +31,12 @@ import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
+import com.zcy.newreader.ext.pxToDp
 import com.zcy.newreader.ui.UiItem
-import com.zcy.newreader.ui.viewmodel.ShortViewModel
+import com.zcy.newreader.ui.composable.text.PrecomputedTextView
+import com.zcy.newreader.ui.composable.text.paddingStart
 import com.zcy.newreader.ui.viewmodel.ShortLoadState
+import com.zcy.newreader.ui.viewmodel.ShortViewModel
 
 
 @Composable
@@ -52,7 +55,7 @@ fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
         modifier = modifier
             .fillMaxSize(),
         state = lazyListState,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(0.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // --- 处理主要内容 ---
@@ -67,7 +70,14 @@ fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
                 val contents = (contentState as ShortLoadState.Success).data
                 item {
                     Column() {
-                        ContentCard(contents)
+                        val textLines = contents.textLines
+                        val miniHeight = textLines.last().bottom.pxToDp()
+                        PrecomputedTextView(
+                            textLines,
+                            Modifier
+                                .height(miniHeight.dp)
+                                .padding(paddingStart.dp, 0.dp)
+                        )
                         // --- 运营活动 ---
                         when (campaignsState) {
                             is ShortLoadState.Loading -> Text("活动加载中")
@@ -75,6 +85,7 @@ fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
                                 val campaigns = (campaignsState as ShortLoadState.Success).data
                                 Text("活动 + $campaigns")
                             }
+
                             is ShortLoadState.Error -> Text("活动加载失败")
                             is ShortLoadState.Idle -> {}
                         }

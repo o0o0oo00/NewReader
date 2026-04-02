@@ -50,7 +50,7 @@ class ShortViewModel(val repository: ShortRepository = ShortRepository()) : View
             try {
                 val contents = repository.getContents().let {
                     val paragraphs = it.content.splitChapter()
-                    val textlines = createTextLines(paragraphs, it)
+                    val textlines = createTextLines(paragraphs)
                     UiItem.ContentItem(textlines)
                 }
                 _contentState.value = ShortLoadState.Success(contents)
