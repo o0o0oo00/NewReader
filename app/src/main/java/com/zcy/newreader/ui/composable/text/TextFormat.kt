@@ -13,7 +13,7 @@ val paddingStart = 12f
 val lineSpacing = 11f.dpToPx()
 val paragraphSpacing = 18f.dpToPx().toInt()
 
-fun String.splitChapter(withIndent: Boolean = true): MutableList<String> {
+fun String.splitChapter(withIndent: Boolean = false): MutableList<String> {
 //    val content = string
     val mutableList = mutableListOf<String>()
     val paragraphs = split("\n")

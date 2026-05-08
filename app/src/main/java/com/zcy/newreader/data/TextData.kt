@@ -24,6 +24,10 @@ data class TextLine(
         return y in top..bottom
     }
 
+    fun lineHeight(): Int {
+        return bottom - top
+    }
+
     fun inRect(x: Int, y: Int): Boolean {
         return y in top..bottom && x in 0..end.toInt()
     }

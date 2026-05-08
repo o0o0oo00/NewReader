@@ -6,11 +6,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
@@ -45,24 +48,10 @@ fun PrecomputedTextView(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp, 0.dp, 0.dp, 0.dp), onDraw = {
-                selectedLineIndex.value?.apply {
-                    val isLastLine = isParagraphLastLine
-                    chars.forEach { char ->
-                        drawRect(
-                            color = Color(0xFFd1ebe3),
-                            topLeft = androidx.compose.ui.geometry.Offset(
-                                0f,
-                                top.toFloat()
-                            ),
-                            size = androidx.compose.ui.geometry.Size(
-                                if (!isLastLine) visibleWidth else char.end - char.start,
-                                lineHeight.toFloat()
-                            )
-                        )
-                    }
-                }
-                println("绘制选中背景")
+                .padding(12.dp, 0.dp, 0.dp, 0.dp)
+                .offset(0.dp, (-4).dp),
+            onDraw = {
+                drawBgRect(selectedLineIndex.value, textLines)
             })
         println("重绘内部Box")
         Box(
@@ -70,7 +59,12 @@ fun PrecomputedTextView(
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onPress = { /* 按下事件 */ },
+                        onPress = {
+                            // 按下时取消选中状态
+                            if (selectedLineIndex.value != null) {
+                                selectedLineIndex.value = null
+                            }
+                        },
                         onDoubleTap = { /* 双击事件 */ },
                         onLongPress = {
                             val indexOfFirst = textLines.indexOfFirst { line ->
@@ -79,15 +73,10 @@ fun PrecomputedTextView(
                             if (indexOfFirst != -1) {
                                 val selectTextLine = textLines[indexOfFirst]
                                 selectedLineIndex.value = selectTextLine
-//                                println("长按事件${it.y.toInt()} ${selectedLineIndex.value} ${selectTextLine.text}")
+                                println("长按事件${it.y.toInt()} ${selectedLineIndex.value} ${selectTextLine.text}")
                             }
                         },
-                        onTap = {
-                            // 点击取消选中状态
-                            if (selectedLineIndex.value != null) {
-                                selectedLineIndex.value = null
-                            }
-                        }
+                        onTap = { }
                     )
                 }
         ) {
@@ -103,7 +92,62 @@ fun PrecomputedTextView(
             }
         }
     }
+}
 
+private fun DrawScope.drawBgRect(
+    selectedLineIndex: TextLine?,
+    textLines: List<TextLine>
+) {
+    selectedLineIndex?.apply {
+        val currentLines = textLines.filter { it.paragraphIndex == paragraphIndex }
+        val first = currentLines.first()
+
+        val color = Color(0xFFd1ebe3)
+        if (currentLines.size > 1) {
+            val startOffset = 0f//todo use LocalCompose
+            drawRect(
+                color = color,
+                topLeft = Offset(
+                    startOffset,
+                    first.top.toFloat()
+                ),
+                size = Size(
+                    visibleWidth,
+                    (first.lineHeight()).toFloat()
+                )
+            )
+        }
+
+        if (currentLines.size > 2) {
+            val second = currentLines.get(1)
+            val lastSecond = currentLines.get(currentLines.size - 2)
+            val height = lastSecond.bottom - second.top
+            drawRect(
+                color = color,
+                topLeft = Offset(
+                    0f,
+                    second.top.toFloat()
+                ),
+                size = Size(
+                    visibleWidth,
+                    height.toFloat()
+                )
+            )
+        }
+        val last = currentLines.last()
+        drawRect(
+            color = color,
+            topLeft = Offset(
+                0f,
+                last.top.toFloat()
+            ),
+            size = Size(
+                last.end,
+                last.lineHeight().toFloat()
+            )
+        )
+    }
+    println("绘制选中背景")
 }
 
 private fun DrawScope.drawSingleTextLine(
