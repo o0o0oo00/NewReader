@@ -1,6 +1,7 @@
 package com.zcy.newreader.data
 
 import java.io.Serializable
+import kotlin.random.Random
 
 interface Line {
     val top: Int
@@ -41,8 +42,14 @@ data class TextChar(
     var tag: Any? = null
 
     fun contains(x: Float): Boolean {
-        return x in (start .. end)
+        return x in (start..end)
     }
 }
 
-data class ParagraphCommentCount(val count: Int)
+data class ParagraphCommentCount(val count: Int, val meCount: Int) {
+    companion object {
+        fun newInstance(): ParagraphCommentCount {
+            return ParagraphCommentCount(Random.nextInt(0, 999), Random.nextInt(0, 10))
+        }
+    }
+}

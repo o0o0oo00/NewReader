@@ -33,7 +33,7 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.zcy.newreader.ext.pxToDp
 import com.zcy.newreader.ui.UiItem
-import com.zcy.newreader.ui.composable.text.PrecomputedTextView
+import com.zcy.newreader.ui.composable.text.ContentTextView
 import com.zcy.newreader.ui.composable.text.paddingStart
 import com.zcy.newreader.ui.viewmodel.ShortLoadState
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
@@ -72,7 +72,7 @@ fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
                     Column() {
                         val textLines = contents.textLines
                         val miniHeight = textLines.last().bottom.pxToDp()
-                        PrecomputedTextView(
+                        ContentTextView(
                             textLines,
                             Modifier
                                 .height(miniHeight.dp)

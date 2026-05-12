@@ -1,5 +1,6 @@
 package com.zcy.newreader.ui.composable.text
 
+import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -19,16 +20,20 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.zcy.newreader.data.TextLine
+import com.zcy.newreader.ui.composable.text.utils.getVectorBitmap
 
 
 @Composable
-fun PrecomputedTextView(
+fun ContentTextView(
     textLines: List<TextLine>,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     val density = LocalDensity.current.density
     // 选中状态
     val selectedLineIndex = remember {
@@ -86,7 +91,7 @@ fun PrecomputedTextView(
                     modifier = Modifier.fillMaxSize(),
                     onDraw = {
                         // 绘制选中背景
-                        drawSingleTextLine(line, paint)
+                        drawSingleTextLine(line, paint, context)
                     }
                 )
             }
@@ -152,31 +157,18 @@ private fun DrawScope.drawBgRect(
 
 private fun DrawScope.drawSingleTextLine(
     line: TextLine,
-    paint: Paint
+    paint: Paint,
+    context: Context
 ) {
     line.chars.forEach { char ->
-        drawContext.canvas.nativeCanvas.drawText(
-            char.char,
-            char.start,
-            line.baseLine,
-            paint
-        )
-    }
-}
-
-private fun DrawScope.drawPrecomputedText(
-    textLines: List<TextLine>,
-    paint: Paint
-) {
-    // 绘制循环保持高效
-    textLines.forEach { line ->
-        line.chars.forEach { char ->
-            drawContext.canvas.nativeCanvas.drawText(
-                char.char,
-                char.start,
-                line.baseLine,
-                paint
-            )
+        drawContext.canvas.nativeCanvas.apply {
+            drawText(char.char, char.start, line.baseLine, paint)
+            line.paragraphCommentCount?.also {
+                val bitmap = getVectorBitmap(context, it.count, it.meCount)
+                bitmap?.also {
+                    drawBitmap(it, line.end, line.top.toFloat(), paint)
+                }
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.zcy.newreader.ui.composable.text
 
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.zcy.newreader.data.ParagraphCommentCount
 import com.zcy.newreader.data.TextChar
 import com.zcy.newreader.data.TextLine
 import com.zcy.newreader.ext.dpToPx
@@ -56,7 +57,7 @@ fun createTextLines(paragraphs: List<String>): List<TextLine> {
                     text.substring(layout.getLineStart(lineIndex), layout.getLineEnd(lineIndex))
 
                 val isLastLine = lineIndex == lineCount - 1
-
+                val pcc = if (isLastLine) ParagraphCommentCount.newInstance() else null
                 val chars =
                     textChars(lineIndex == lineCount - 1, words, visibleWidth, contentTextPaint)
 
@@ -69,7 +70,7 @@ fun createTextLines(paragraphs: List<String>): List<TextLine> {
                     chars,
                     baseLine,
                     index,
-                    null
+                    pcc
                 )
                 result.add(textLine)
                 println("textLine:$textLine")
