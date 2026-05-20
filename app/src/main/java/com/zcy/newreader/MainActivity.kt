@@ -14,9 +14,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.zcy.newreader.ui.composable.FeedScreen
 import com.zcy.newreader.ui.theme.NewReaderTheme
+import com.zcy.newreader.ui.theme.ReaderThemeType
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
 
 class MainActivity : ComponentActivity() {
@@ -25,7 +29,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            NewReaderTheme {
+            val currentTheme by remember { mutableStateOf(ReaderThemeType.LIGHT) }
+            NewReaderTheme(currentTheme) {
                 Scaffold(modifier = Modifier.fillMaxSize(), floatingActionButton = {
                     FloatingActionButton(onClick = {
                         viewModel
