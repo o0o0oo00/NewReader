@@ -44,6 +44,8 @@ class ShortViewModel(val repository: ShortRepository = ShortRepository()) : View
             }
         }
 
+    private var rawParagraphs: List<String> = emptyList()
+
     init {
         loadContent()
     }
@@ -52,12 +54,22 @@ class ShortViewModel(val repository: ShortRepository = ShortRepository()) : View
         textLayoutConfig = ReaderTextConfig(index)
     }
 
+    fun reloadContent() {
+        if (rawParagraphs.isNotEmpty()) {
+            viewModelScope.launch {
+                val textlines = createTextLines(rawParagraphs, textLayoutConfig)
+                _contentState.value = ShortLoadState.Success(UiItem.ContentItem(textlines))
+            }
+        }
+    }
+
     private fun loadContent() {
         viewModelScope.launch {
             _contentState.value = ShortLoadState.Loading
             try {
                 val contents = repository.getContents().let {
                     val paragraphs = it.content.splitChapter()
+                    rawParagraphs = paragraphs
                     val textlines = createTextLines(paragraphs, textLayoutConfig)
                     UiItem.ContentItem(textlines)
                 }

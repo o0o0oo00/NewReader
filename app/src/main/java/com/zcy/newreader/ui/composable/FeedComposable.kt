@@ -18,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,11 @@ import com.zcy.newreader.ui.viewmodel.ShortViewModel
 
 @Composable
 fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
+    // 监听字体大小变化，实时更新内容
+    LaunchedEffect(viewModel.textLayoutConfig) {
+        viewModel.reloadContent()
+    }
+
     // 收集状态
     val contentState by viewModel.contentState.collectAsState()
     val campaignsState by viewModel.campaignsState.collectAsState()
@@ -74,6 +80,7 @@ fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
                         val miniHeight = textLines.last().bottom.pxToDp()
                         ContentTextView(
                             textLines,
+                            viewModel.textLayoutConfig,
                             Modifier
                                 .height(miniHeight.dp)
                                 .padding(paddingStart.dp, 0.dp)

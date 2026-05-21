@@ -24,12 +24,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.zcy.newreader.data.TextLine
 import com.zcy.newreader.ext.spToPx
+import com.zcy.newreader.ui.LocalColorScheme
 import com.zcy.newreader.ui.composable.text.utils.getVectorBitmap
+import com.zcy.newreader.ui.theme.ReaderTextConfig
 
 
 @Composable
 fun ContentTextView(
     textLines: List<TextLine>,
+    textConfig: ReaderTextConfig,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -38,10 +41,11 @@ fun ContentTextView(
     val selectedLineIndex = remember {
         mutableStateOf<TextLine?>(null)
     }
+    val colorScheme = LocalColorScheme.current
     // 缓存 Paint 对象，避免重复创建
     val paint = TextPaint().apply {
-        color = Color.Black.toArgb()
-        textSize = 23.toFloat().spToPx()
+        color = colorScheme.primary.toArgb()
+        textSize = textConfig.fontSize.toFloat().spToPx()
         isAntiAlias = true
         isSubpixelText = true
     }
