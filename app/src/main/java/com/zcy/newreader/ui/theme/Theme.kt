@@ -7,32 +7,48 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import com.zcy.newreader.R
+import com.zcy.newreader.ui.LocalColorScheme
 import com.zcy.newreader.ui.LocalReadingImageScheme
+val LightReadingColorScheme by lazy {
+    lightColorScheme(
+        primary = Color(0xFF6200EE),
+        background = Color.White,
+        surface = Color(0xFFF5F5F5),
+        onBackground = Color.Black,
+        onSurface = Color.DarkGray
+    )
+}
 
-// 1. 定义阅读器的配色方案
-val LightReadingColorScheme = lightColorScheme(
-    primary = Color(0xFF6200EE),          // 强调色
-    background = Color.White,             // 阅读器背景色
-    surface = Color(0xFFF5F5F5),          // 卡片或工具栏背景
-    onBackground = Color.Black,           // 默认文本颜色
-    onSurface = Color.DarkGray            // 次要文本颜色
-)
+val DarkReadingColorScheme by lazy {
+    darkColorScheme(
+        primary = Color(0xFFBB86FC),
+        background = Color(0xFF121212),
+        surface = Color(0xFF1E1E1E),
+        onBackground = Color.White,
+        onSurface = Color.LightGray
+    )
+}
 
-val DarkReadingColorScheme = darkColorScheme(
-    primary = Color(0xFFBB86FC),
-    background = Color(0xFF121212),
-    surface = Color(0xFF1E1E1E),
-    onBackground = Color.White,
-    onSurface = Color.LightGray
-)
+val GreenReadingColorScheme by lazy {
+    lightColorScheme(
+        primary = Color(0xFF2E7D32),
+        background = Color(0xFFE8F5E9),
+        surface = Color(0xFFC8E6C9),
+        onBackground = Color(0xFF1B5E20),
+        onSurface = Color(0xFF2E7D32)
+    )
+}
 
-val EyeCareColorScheme = lightColorScheme(
-    primary = Color(0xFF8D6E63),
-    background = Color(0xFFFFF8E1),       // 护眼羊皮纸色
-    surface = Color(0xFFFFF0C2),
-    onBackground = Color(0xFF4E342E),
-    onSurface = Color(0xFF5D4037)
-)
+val YellowReadingColorScheme by lazy {
+    lightColorScheme(
+        primary = Color(0xFF8D6E63),
+        background = Color(0xFFFFF8E1),
+        surface = Color(0xFFFFF0C2),
+        onBackground = Color(0xFF4E342E),
+        onSurface = Color(0xFF5D4037)
+    )
+}
+
 
 // 2. 定义阅读器的图标方案（比如切换主题、字体大小、目录等图标）
 data class ReadingImageScheme(
@@ -40,21 +56,39 @@ data class ReadingImageScheme(
     @DrawableRes val fontIcon: Int,
     @DrawableRes val directoryIcon: Int
 )
+val LightImageScheme by lazy {
+    ReadingImageScheme(
+        themeIcon = R.drawable.img_bubble_green17,
+        fontIcon = R.drawable.img_bubble_green17,
+        directoryIcon = R.drawable.img_bubble_green17
+    )
+}
 
-val LightImageScheme = ReadingImageScheme(
-    themeIcon = R.drawable.img_bubble_green17,
-    fontIcon = R.drawable.img_bubble_green17,
-    directoryIcon = R.drawable.img_bubble_green17
-)
+val DarkImageScheme by lazy {
+    ReadingImageScheme(
+        themeIcon = R.drawable.img_bubble_green17,
+        fontIcon = R.drawable.img_bubble_green17,
+        directoryIcon = R.drawable.img_bubble_green17
+    )
+}
 
-val DarkImageScheme = ReadingImageScheme(
-    themeIcon = R.drawable.img_bubble_green17,
-    fontIcon = R.drawable.img_bubble_green17,
-    directoryIcon = R.drawable.img_bubble_green17
-)
-// ... 可继续定义护眼模式的图标
+val YellowImageScheme by lazy {
+    ReadingImageScheme(
+        themeIcon = R.drawable.img_bubble_green17,
+        fontIcon = R.drawable.img_bubble_green17,
+        directoryIcon = R.drawable.img_bubble_green17
+    )
+}
 
-enum class ReaderThemeType { LIGHT, DARK, EYE_CARE }
+val GreenImageScheme by lazy {
+    ReadingImageScheme(
+        themeIcon = R.drawable.img_bubble_green17,
+        fontIcon = R.drawable.img_bubble_green17,
+        directoryIcon = R.drawable.img_bubble_green17
+    )
+}
+
+enum class ReaderThemeType { LIGHT, DARK, GREEN, YELLOW }
 
 @Composable
 fun NewReaderTheme(
@@ -64,14 +98,20 @@ fun NewReaderTheme(
     val colorScheme = when (themeType) {
         ReaderThemeType.LIGHT -> LightReadingColorScheme
         ReaderThemeType.DARK -> DarkReadingColorScheme
-        ReaderThemeType.EYE_CARE -> EyeCareColorScheme
+        ReaderThemeType.GREEN -> GreenReadingColorScheme
+        ReaderThemeType.YELLOW -> YellowReadingColorScheme
     }
 
     val imageScheme = when (themeType) {
         ReaderThemeType.LIGHT -> LightImageScheme
         ReaderThemeType.DARK -> DarkImageScheme
-        ReaderThemeType.EYE_CARE -> LightImageScheme // 举例：护眼模式复用浅色图标
+        ReaderThemeType.GREEN -> GreenImageScheme
+        ReaderThemeType.YELLOW -> YellowImageScheme
     }
-    CompositionLocalProvider(LocalReadingImageScheme provides imageScheme,content = content)
+    CompositionLocalProvider(
+        LocalReadingImageScheme provides imageScheme,
+        LocalColorScheme provides colorScheme,
+        content = content
+    )
 
 }
