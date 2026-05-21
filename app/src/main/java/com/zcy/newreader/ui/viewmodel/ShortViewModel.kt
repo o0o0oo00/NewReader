@@ -8,7 +8,7 @@ import androidx.paging.map
 import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.composable.text.createTextLines
 import com.zcy.newreader.ui.composable.text.splitChapter
-import com.zcy.newreader.ui.theme.TextLayoutConfig
+import com.zcy.newreader.ui.theme.ReaderTextConfig
 import com.zcy.newreader.ui.viewmodel.repository.ShortRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,11 +19,7 @@ import kotlinx.coroutines.launch
 
 class ShortViewModel(val repository: ShortRepository = ShortRepository()) : ViewModel() {
 
-    var textLayoutConfig: TextLayoutConfig = TextLayoutConfig(
-        fontSizePx = 16f,
-        lineSpacingPx = 11f,
-        paragraphSpacingPx = 18
-    )
+    var textLayoutConfig: ReaderTextConfig = ReaderTextConfig(5)
 
     // --- 1. 主要内容 (保持简单 StateFlow) ---
     private val _contentState =
@@ -49,7 +45,7 @@ class ShortViewModel(val repository: ShortRepository = ShortRepository()) : View
         loadContent()
     }
 
-    fun updateTextConfig(config: TextLayoutConfig) {
+    fun updateTextConfig(config: ReaderTextConfig) {
         textLayoutConfig = config
         loadContent()
     }
@@ -60,7 +56,7 @@ class ShortViewModel(val repository: ShortRepository = ShortRepository()) : View
             try {
                 val contents = repository.getContents().let {
                     val paragraphs = it.content.splitChapter()
-                    val textlines = createTextLines(paragraphs)
+                    val textlines = createTextLines(paragraphs, textLayoutConfig)
                     UiItem.ContentItem(textlines)
                 }
                 _contentState.value = ShortLoadState.Success(contents)

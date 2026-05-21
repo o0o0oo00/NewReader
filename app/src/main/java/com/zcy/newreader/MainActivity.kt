@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var currentTheme by remember { mutableStateOf(ReaderThemeType.LIGHT) }
             var showSettings by remember { mutableStateOf(false) }
-
+            viewModel.textLayoutConfig
             NewReaderTheme(currentTheme) {
                 Scaffold(modifier = Modifier.fillMaxSize(), floatingActionButton = {
                     FloatingActionButton(onClick = {

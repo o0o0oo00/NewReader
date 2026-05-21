@@ -7,9 +7,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import com.zcy.newreader.R
 import com.zcy.newreader.ext.screenPair
+import com.zcy.newreader.ext.spToPx
 import com.zcy.newreader.ui.LocalColorScheme
 import com.zcy.newreader.ui.LocalReadingImageScheme
 import com.zcy.newreader.ui.LocalScreenPair
@@ -61,6 +63,7 @@ data class ReadingImageScheme(
     @DrawableRes val fontIcon: Int,
     @DrawableRes val directoryIcon: Int
 )
+
 val LightImageScheme by lazy {
     ReadingImageScheme(
         themeIcon = R.drawable.img_bubble_green17,
@@ -117,12 +120,16 @@ fun NewReaderTheme(
 
     val windowManager = LocalContext.current.getSystemService(WindowManager::class.java)
     val screenPair = windowManager.screenPair
-
+    val readerPaint = LocalReaderPaint.current.apply {
+        color = colorScheme.primary.toArgb()
+        textSize = textConfig.fontSize.toFloat().spToPx()
+    }
     CompositionLocalProvider(
         LocalReadingImageScheme provides imageScheme,
         LocalColorScheme provides colorScheme,
         LocalReaderTextConfig provides textConfig,
         LocalScreenPair provides screenPair,
+        LocalReaderPaint provides readerPaint,
         content = content
     )
 

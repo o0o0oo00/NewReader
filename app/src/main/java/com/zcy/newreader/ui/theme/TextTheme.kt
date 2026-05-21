@@ -1,7 +1,10 @@
 package com.zcy.newreader.ui.theme
 
+import android.graphics.Typeface
+import android.text.TextPaint
 import androidx.compose.runtime.compositionLocalOf
-import com.zcy.newreader.ext.dpToPx
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.zcy.newreader.ext.spToPx
 
 val fontSizeList = listOf<Int>(15, 17, 19, 21, 23, 25, 27, 29, 32, 36, 40)
@@ -15,27 +18,23 @@ val titleSpacingList =
 val paragraphSpacingList = listOf<Int>(14, 18, 18, 18, 18, 18, 18, 18, 18, 36, 36)
 
 data class ReaderTextConfig(
-    val fontSizeIndex: Int = 5,
-    val lineSpacingIndex: Int = 5,
-    val letterSpacingIndex: Int = 5,
-    val paragraphSpacingIndex: Int = 5
+    val fontSizeIndex: Int = 5
 ) {
     val fontSize: Int get() = fontSizeList[fontSizeIndex.coerceIn(fontSizeList.indices)]
-    val lineSpacing: Float get() = lineSpacingList[lineSpacingIndex.coerceIn(lineSpacingList.indices)]
-    val letterSpacing: Float get() = letterSpacingList[letterSpacingIndex.coerceIn(letterSpacingList.indices)]
-    val paragraphSpacing: Int get() = paragraphSpacingList[paragraphSpacingIndex.coerceIn(paragraphSpacingList.indices)]
+    val lineSpacing: Float get() = lineSpacingList[fontSizeIndex.coerceIn(lineSpacingList.indices)]
+    val paragraphSpacing: Int
+        get() = paragraphSpacingList[fontSizeIndex.coerceIn(
+            paragraphSpacingList.indices
+        )]
 }
 
-data class TextLayoutConfig(
-    val fontSizePx: Float,
-    val lineSpacingPx: Float,
-    val paragraphSpacingPx: Int
-)
-
-fun ReaderTextConfig.toTextLayoutConfig() = TextLayoutConfig(
-    fontSizePx = fontSize.toFloat().spToPx(),
-    lineSpacingPx = lineSpacing.dpToPx(),
-    paragraphSpacingPx = (paragraphSpacing.toFloat().dpToPx()).toInt()
-)
-
 val LocalReaderTextConfig = compositionLocalOf { ReaderTextConfig() }
+
+val LocalReaderPaint =
+    compositionLocalOf { TextPaint().apply {
+        color = Color.Black.toArgb()
+        textSize = 23.toFloat().spToPx()
+        typeface = Typeface.DEFAULT
+        isAntiAlias = true
+        isSubpixelText = true
+    } }

@@ -2,7 +2,6 @@ package com.zcy.newreader.ui.composable.text
 
 import android.content.Context
 import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -18,16 +17,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.zcy.newreader.data.TextLine
-import com.zcy.newreader.ext.dpToPx
-import com.zcy.newreader.ext.notMinus
-import com.zcy.newreader.ui.LocalScreenPair
 import com.zcy.newreader.ui.composable.text.utils.getVectorBitmap
+import com.zcy.newreader.ui.theme.LocalReaderPaint
 
 
 @Composable
@@ -37,25 +32,13 @@ fun ContentTextView(
 ) {
     val context = LocalContext.current
 
-    val density = LocalDensity.current.density
-
-    val visibleWidth = LocalScreenPair.current.first.notMinus - (paddingStart.dpToPx() * 2)
-
-
     // 选中状态
     val selectedLineIndex = remember {
         mutableStateOf<TextLine?>(null)
     }
     // 缓存 Paint 对象，避免重复创建
-    val paint = remember {
-        Paint().apply {
-            color = Color.Black.toArgb()
-            textSize = 16 * density
-            typeface = Typeface.DEFAULT
-            isAntiAlias = true
-            isSubpixelText = true
-        }
-    }
+    val paint = LocalReaderPaint.current
+
     Box() {
         Canvas(
             modifier = Modifier
@@ -63,7 +46,7 @@ fun ContentTextView(
                 .padding(12.dp, 0.dp, 0.dp, 0.dp)
                 .offset(0.dp, (-4).dp),
             onDraw = {
-                drawBgRect(selectedLineIndex.value, textLines, visibleWidth)
+                drawBgRect(selectedLineIndex.value, textLines)
             })
         println("重绘内部Box")
         Box(
@@ -105,10 +88,10 @@ fun ContentTextView(
         }
     }
 }
+
 private fun DrawScope.drawBgRect(
     selectedLineIndex: TextLine?,
     textLines: List<TextLine>,
-    visibleWidth: Float
 ) {
     selectedLineIndex?.apply {
         val currentLines = textLines.filter { it.paragraphIndex == paragraphIndex }
@@ -124,7 +107,7 @@ private fun DrawScope.drawBgRect(
                     first.top.toFloat()
                 ),
                 size = Size(
-                    visibleWidth,
+                    first.end,
                     (first.lineHeight()).toFloat()
                 )
             )
@@ -141,7 +124,7 @@ private fun DrawScope.drawBgRect(
                     second.top.toFloat()
                 ),
                 size = Size(
-                    visibleWidth,
+                    second.end,
                     height.toFloat()
                 )
             )

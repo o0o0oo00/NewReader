@@ -8,12 +8,10 @@ import com.zcy.newreader.data.TextLine
 import com.zcy.newreader.ext.dpToPx
 import com.zcy.newreader.ext.screenWidth
 import com.zcy.newreader.ext.spToPx
+import com.zcy.newreader.ui.theme.ReaderTextConfig
 
 val paragraphIndent: String = "　　"//段落缩进
 val paddingStart = 12f
-val lineSpacing = 11f.dpToPx()
-val paragraphSpacing = 18f.dpToPx().toInt()
-
 fun String.splitChapter(withIndent: Boolean = false): MutableList<String> {
 //    val content = string
     val mutableList = mutableListOf<String>()
@@ -31,26 +29,34 @@ fun String.splitChapter(withIndent: Boolean = false): MutableList<String> {
     return mutableList
 }
 
-var contentTextPaint = TextPaint().apply {
-    isAntiAlias = true
-    textSize = 16f.spToPx()
-}
-val visibleWidth = screenWidth - (paddingStart.dpToPx() * 2)
+
 var lineHeight = 0
-fun createTextLines(paragraphs: List<String>): List<TextLine> {
+fun createTextLines(
+    paragraphs: List<String>,
+    config: ReaderTextConfig,
+): List<TextLine> {
+    val textPaint = TextPaint().apply {
+        isAntiAlias = true
+        textSize = config.fontSize.toFloat().spToPx()
+    }
+    val visibleWidth = screenWidth - (paddingStart.dpToPx() * 2)
+    val lineSpacing = config.lineSpacing.dpToPx().toInt()
+    val paragraphSpacing = config.paragraphSpacing.toFloat().dpToPx().toInt()
+
     var lineTop = 8f.dpToPx().toInt()
-    var baseLine = contentTextPaint.textSize + lineTop
+    var baseLine = textPaint.textSize + lineTop
     val result = mutableListOf<TextLine>()
+
     paragraphs.forEachIndexed { index, text ->
         if (text.isNotEmpty()) {
             val layout = StaticLayout.Builder.obtain(
                 text,
                 0,
                 text.length,
-                contentTextPaint,
+                textPaint,
                 visibleWidth.toInt()
             ).build()
-            lineHeight = layout.getLineBottom(0) - layout.getLineTop(0) + lineSpacing.toInt()
+            lineHeight = layout.getLineBottom(0) - layout.getLineTop(0) + lineSpacing
             val lineCount = layout.lineCount
             for (lineIndex in 0 until lineCount) {
                 val words =
@@ -59,7 +65,7 @@ fun createTextLines(paragraphs: List<String>): List<TextLine> {
                 val isLastLine = lineIndex == lineCount - 1
                 val pcc = if (isLastLine) ParagraphCommentCount.newInstance() else null
                 val chars =
-                    textChars(lineIndex == lineCount - 1, words, visibleWidth, contentTextPaint)
+                    textChars(lineIndex == lineCount - 1, words, visibleWidth, textPaint)
 
                 val textLine = TextLine(
                     lineTop,
