@@ -24,6 +24,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.zcy.newreader.data.TextLine
+import com.zcy.newreader.ext.dpToPx
+import com.zcy.newreader.ext.notMinus
+import com.zcy.newreader.ui.LocalScreenPair
 import com.zcy.newreader.ui.composable.text.utils.getVectorBitmap
 
 
@@ -35,6 +38,10 @@ fun ContentTextView(
     val context = LocalContext.current
 
     val density = LocalDensity.current.density
+
+    val visibleWidth = LocalScreenPair.current.first.notMinus - (paddingStart.dpToPx() * 2)
+
+
     // 选中状态
     val selectedLineIndex = remember {
         mutableStateOf<TextLine?>(null)
@@ -56,7 +63,7 @@ fun ContentTextView(
                 .padding(12.dp, 0.dp, 0.dp, 0.dp)
                 .offset(0.dp, (-4).dp),
             onDraw = {
-                drawBgRect(selectedLineIndex.value, textLines)
+                drawBgRect(selectedLineIndex.value, textLines, visibleWidth)
             })
         println("重绘内部Box")
         Box(
@@ -98,10 +105,10 @@ fun ContentTextView(
         }
     }
 }
-
 private fun DrawScope.drawBgRect(
     selectedLineIndex: TextLine?,
-    textLines: List<TextLine>
+    textLines: List<TextLine>,
+    visibleWidth: Float
 ) {
     selectedLineIndex?.apply {
         val currentLines = textLines.filter { it.paragraphIndex == paragraphIndex }

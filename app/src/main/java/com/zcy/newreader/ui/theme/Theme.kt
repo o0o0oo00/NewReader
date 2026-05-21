@@ -1,14 +1,19 @@
 package com.zcy.newreader.ui.theme
 
+import android.view.WindowManager
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import com.zcy.newreader.R
+import com.zcy.newreader.ext.screenPair
 import com.zcy.newreader.ui.LocalColorScheme
 import com.zcy.newreader.ui.LocalReadingImageScheme
+import com.zcy.newreader.ui.LocalScreenPair
+
 val LightReadingColorScheme by lazy {
     lightColorScheme(
         primary = Color(0xFF6200EE),
@@ -93,6 +98,7 @@ enum class ReaderThemeType { LIGHT, DARK, GREEN, YELLOW }
 @Composable
 fun NewReaderTheme(
     themeType: ReaderThemeType,
+    textConfig: ReaderTextConfig = ReaderTextConfig(),
     content: @Composable () -> Unit
 ) {
     val colorScheme = when (themeType) {
@@ -108,9 +114,15 @@ fun NewReaderTheme(
         ReaderThemeType.GREEN -> GreenImageScheme
         ReaderThemeType.YELLOW -> YellowImageScheme
     }
+
+    val windowManager = LocalContext.current.getSystemService(WindowManager::class.java)
+    val screenPair = windowManager.screenPair
+
     CompositionLocalProvider(
         LocalReadingImageScheme provides imageScheme,
         LocalColorScheme provides colorScheme,
+        LocalReaderTextConfig provides textConfig,
+        LocalScreenPair provides screenPair,
         content = content
     )
 
