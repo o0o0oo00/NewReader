@@ -2,6 +2,7 @@ package com.zcy.newreader.ui.composable.text
 
 import android.content.Context
 import android.graphics.Paint
+import android.text.TextPaint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -17,12 +18,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.zcy.newreader.data.TextLine
+import com.zcy.newreader.ext.spToPx
 import com.zcy.newreader.ui.composable.text.utils.getVectorBitmap
-import com.zcy.newreader.ui.theme.LocalReaderPaint
 
 
 @Composable
@@ -37,7 +39,12 @@ fun ContentTextView(
         mutableStateOf<TextLine?>(null)
     }
     // 缓存 Paint 对象，避免重复创建
-    val paint = LocalReaderPaint.current
+    val paint = TextPaint().apply {
+        color = Color.Black.toArgb()
+        textSize = 23.toFloat().spToPx()
+        isAntiAlias = true
+        isSubpixelText = true
+    }
 
     Box() {
         Canvas(

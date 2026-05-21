@@ -35,7 +35,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             var currentTheme by remember { mutableStateOf(ReaderThemeType.LIGHT) }
             var showSettings by remember { mutableStateOf(false) }
-            viewModel.textLayoutConfig
             NewReaderTheme(currentTheme) {
                 Scaffold(modifier = Modifier.fillMaxSize(), floatingActionButton = {
                     FloatingActionButton(onClick = {
@@ -57,9 +56,13 @@ class MainActivity : ComponentActivity() {
                         if (showSettings) {
                             ThemeSettingsPanel(
                                 currentTheme = currentTheme,
+                                currentFontSizeIndex = viewModel.textLayoutConfig.fontSizeIndex,
                                 onThemeSelected = { theme ->
                                     currentTheme = theme
                                     showSettings = false
+                                },
+                                onFontSizeChange = { newIndex ->
+                                    viewModel.updateTextConfig(newIndex)
                                 },
                                 onDismiss = { showSettings = false }
                             )
@@ -69,19 +72,14 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 注册回调
-        // this 是 LifecycleOwner，确保在 Activity 销毁时自动移除回调，防止内存泄漏
         var lastBackPressTime = 0L
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // 自定义逻辑：双击退出
                 if (System.currentTimeMillis() - lastBackPressTime < 2000) {
-                    finish() // 退出应用
+                    finish()
                 } else {
                     lastBackPressTime = System.currentTimeMillis()
                     Toast.makeText(this@MainActivity, "再按一次退出", Toast.LENGTH_SHORT).show()
-                    // 注意：这里没有调用 finish()，也没有调用 isEnabled = false，
-                    // 所以这次点击会被“消费”掉，不会执行默认返回行为<websource>source_group_web_7</websource>。
                 }
             }
         })

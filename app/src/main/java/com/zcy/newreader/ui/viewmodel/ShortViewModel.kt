@@ -1,5 +1,8 @@
 package com.zcy.newreader.ui.viewmodel
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -19,7 +22,7 @@ import kotlinx.coroutines.launch
 
 class ShortViewModel(val repository: ShortRepository = ShortRepository()) : ViewModel() {
 
-    var textLayoutConfig: ReaderTextConfig = ReaderTextConfig(5)
+    var textLayoutConfig: ReaderTextConfig by mutableStateOf(ReaderTextConfig(5))
 
     // --- 1. 主要内容 (保持简单 StateFlow) ---
     private val _contentState =
@@ -45,9 +48,8 @@ class ShortViewModel(val repository: ShortRepository = ShortRepository()) : View
         loadContent()
     }
 
-    fun updateTextConfig(config: ReaderTextConfig) {
-        textLayoutConfig = config
-        loadContent()
+    fun updateTextConfig(index: Int) {
+        textLayoutConfig = ReaderTextConfig(index)
     }
 
     private fun loadContent() {
