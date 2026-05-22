@@ -1,20 +1,17 @@
-package com.zcy.newreader.ui.theme
+package com.zcy.reader.ui
 
-import android.view.WindowManager
-import androidx.annotation.DrawableRes
+import android.graphics.Typeface
+import android.text.TextPaint
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
-import com.zcy.newreader.R
-import com.zcy.newreader.ext.screenPair
-import com.zcy.newreader.ext.spToPx
-import com.zcy.newreader.ui.LocalColorScheme
-import com.zcy.newreader.ui.LocalReadingImageScheme
-import com.zcy.newreader.ui.LocalScreenPair
+import com.zcy.reader.config.ReaderTextConfig
+import com.zcy.reader.config.ReaderThemeType
+import com.zcy.reader.engine.spToPx
 
 val LightReadingColorScheme by lazy {
     lightColorScheme(
@@ -56,47 +53,17 @@ val YellowReadingColorScheme by lazy {
     )
 }
 
-
-// 2. 定义阅读器的图标方案（比如切换主题、字体大小、目录等图标）
-data class ReadingImageScheme(
-    @DrawableRes val themeIcon: Int,
-    @DrawableRes val fontIcon: Int,
-    @DrawableRes val directoryIcon: Int
-)
-
-val LightImageScheme by lazy {
-    ReadingImageScheme(
-        themeIcon = R.drawable.img_bubble_green17,
-        fontIcon = R.drawable.img_bubble_green17,
-        directoryIcon = R.drawable.img_bubble_green17
-    )
+val LocalColorScheme = compositionLocalOf { LightReadingColorScheme }
+val LocalReaderTextConfig = compositionLocalOf { ReaderTextConfig() }
+val LocalReaderPaint = compositionLocalOf {
+    TextPaint().apply {
+        color = Color.Black.toArgb()
+        textSize = 23.toFloat().spToPx()
+        typeface = Typeface.DEFAULT
+        isAntiAlias = true
+        isSubpixelText = true
+    }
 }
-
-val DarkImageScheme by lazy {
-    ReadingImageScheme(
-        themeIcon = R.drawable.img_bubble_green17,
-        fontIcon = R.drawable.img_bubble_green17,
-        directoryIcon = R.drawable.img_bubble_green17
-    )
-}
-
-val YellowImageScheme by lazy {
-    ReadingImageScheme(
-        themeIcon = R.drawable.img_bubble_green17,
-        fontIcon = R.drawable.img_bubble_green17,
-        directoryIcon = R.drawable.img_bubble_green17
-    )
-}
-
-val GreenImageScheme by lazy {
-    ReadingImageScheme(
-        themeIcon = R.drawable.img_bubble_green17,
-        fontIcon = R.drawable.img_bubble_green17,
-        directoryIcon = R.drawable.img_bubble_green17
-    )
-}
-
-enum class ReaderThemeType { LIGHT, DARK, GREEN, YELLOW }
 
 @Composable
 fun NewReaderTheme(
@@ -111,26 +78,15 @@ fun NewReaderTheme(
         ReaderThemeType.YELLOW -> YellowReadingColorScheme
     }
 
-    val imageScheme = when (themeType) {
-        ReaderThemeType.LIGHT -> LightImageScheme
-        ReaderThemeType.DARK -> DarkImageScheme
-        ReaderThemeType.GREEN -> GreenImageScheme
-        ReaderThemeType.YELLOW -> YellowImageScheme
-    }
-
-    val windowManager = LocalContext.current.getSystemService(WindowManager::class.java)
-    val screenPair = windowManager.screenPair
     val readerPaint = LocalReaderPaint.current.apply {
         color = colorScheme.primary.toArgb()
         textSize = textConfig.fontSize.toFloat().spToPx()
     }
+
     CompositionLocalProvider(
-        LocalReadingImageScheme provides imageScheme,
         LocalColorScheme provides colorScheme,
         LocalReaderTextConfig provides textConfig,
-        LocalScreenPair provides screenPair,
         LocalReaderPaint provides readerPaint,
         content = content
     )
-
 }

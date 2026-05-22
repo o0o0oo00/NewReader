@@ -5,7 +5,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
-import com.zcy.newreader.data.BookBean
+import com.zcy.reader.model.BookBean
 import kotlinx.coroutines.flow.Flow
 
 class FeedApi() {

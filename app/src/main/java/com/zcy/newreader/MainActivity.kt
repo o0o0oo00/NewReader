@@ -22,10 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.zcy.newreader.ui.composable.FeedScreen
-import com.zcy.newreader.ui.composable.main.ThemeSettingsPanel
-import com.zcy.newreader.ui.theme.NewReaderTheme
-import com.zcy.newreader.ui.theme.ReaderThemeType
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
+import com.zcy.reader.config.ReaderConfig
+import com.zcy.reader.ui.NewReaderTheme
+import com.zcy.reader.ui.ReaderSettingsPanel
 
 class MainActivity : ComponentActivity() {
     private val viewModel: ShortViewModel by viewModels()
@@ -33,9 +33,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            var currentTheme by remember { mutableStateOf(ReaderThemeType.LIGHT) }
             var showSettings by remember { mutableStateOf(false) }
-            NewReaderTheme(currentTheme) {
+            // 统一配置，聚合所有设置项
+            var readerConfig by remember {
+                mutableStateOf(ReaderConfig())
+            }
+
+            NewReaderTheme(readerConfig.theme, readerConfig.textConfig) {
                 Scaffold(modifier = Modifier.fillMaxSize(), floatingActionButton = {
                     FloatingActionButton(onClick = {
                         showSettings = !showSettings
@@ -54,15 +58,13 @@ class MainActivity : ComponentActivity() {
                         )
 
                         if (showSettings) {
-                            ThemeSettingsPanel(
-                                currentTheme = currentTheme,
-                                currentFontSizeIndex = viewModel.textLayoutConfig.fontSizeIndex,
-                                onThemeSelected = { theme ->
-                                    currentTheme = theme
-                                    showSettings = false
-                                },
-                                onFontSizeChange = { newIndex ->
-                                    viewModel.updateTextConfig(newIndex)
+                            ReaderSettingsPanel(
+                                config = readerConfig,
+                                onConfigChange = { newConfig ->
+                                    readerConfig = newConfig
+                                    // 同步到 ViewModel 触发重排
+                                    viewModel.textLayoutConfig = newConfig.textConfig
+                                    viewModel.reloadContent()
                                 },
                                 onDismiss = { showSettings = false }
                             )

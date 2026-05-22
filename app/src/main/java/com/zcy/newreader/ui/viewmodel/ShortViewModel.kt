@@ -9,10 +9,10 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.map
 import com.zcy.newreader.ui.UiItem
-import com.zcy.newreader.ui.composable.text.createTextLines
-import com.zcy.newreader.ui.composable.text.splitChapter
-import com.zcy.newreader.ui.theme.ReaderTextConfig
 import com.zcy.newreader.ui.viewmodel.repository.ShortRepository
+import com.zcy.reader.config.ReaderTextConfig
+import com.zcy.reader.engine.createTextLines
+import com.zcy.reader.engine.splitChapter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

@@ -1,7 +1,7 @@
 package com.zcy.newreader.ui
 
-import com.zcy.newreader.data.BookBean
-import com.zcy.newreader.data.TextLine
+import com.zcy.reader.model.BookBean
+import com.zcy.reader.model.TextLine
 
 sealed class UiItem {
     data class Title(val title: String) : UiItem()

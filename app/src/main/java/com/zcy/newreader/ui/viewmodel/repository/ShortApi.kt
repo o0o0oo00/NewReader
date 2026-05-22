@@ -1,6 +1,6 @@
 package com.zcy.newreader.ui.viewmodel.repository
 
-import com.zcy.newreader.data.BookBean
+import com.zcy.reader.model.BookBean
 import kotlinx.coroutines.delay
 
 class ShortApi {

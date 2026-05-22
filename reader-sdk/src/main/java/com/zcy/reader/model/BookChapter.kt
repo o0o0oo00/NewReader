@@ -1,4 +1,4 @@
-package com.zcy.newreader.data
+package com.zcy.reader.model
 
 import java.io.Serializable
 
