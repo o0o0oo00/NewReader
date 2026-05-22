@@ -63,7 +63,7 @@ fun ContentTextView(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(textLines) {
                     detectTapGestures(
                         onPress = {
                             // 按下时取消选中状态
