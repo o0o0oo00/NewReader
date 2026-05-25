@@ -4,9 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,53 +31,42 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReaderThemeType
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.config.fontSizeList
-import com.zcy.reader.onClick
 import com.zcy.reader.state.ReaderViewModel
 
 @Composable
-fun ReaderSettingsPanel() {
+fun BoxScope.ReaderSettingsPanel() {
     val viewModel: ReaderViewModel = viewModel()
     val config = viewModel.config
-    println("recompose ReaderSettingsPanel: $config isShowSettings:${viewModel.settingState()}")
-    Box(
+    Column(
         modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f))
-            .onClick {
-                viewModel.toggleSettings()
-            }
-        // 不设置 contentAlignment，默认为 Alignment.TopStart
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .wrapContentHeight()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)  // ✅ 这个现在会生效了
-                .fillMaxWidth()
-                .wrapContentHeight()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // ── 主题选择 ──
-            ThemeSection(
-                currentTheme = config.theme,
-                onThemeSelected = { theme ->
-                    viewModel.updateConfig(config.copy(theme = theme))
-                }
-            )
+        // ── 主题选择 ──
+        ThemeSection(
+            currentTheme = config.theme,
+            onThemeSelected = { theme ->
+                viewModel.updateConfig(config.copy(theme = theme))
+            }
+        )
 
-            // ── 字体大小 ──
-            FontSizeSection(
-                currentFontSizeIndex = config.textConfig.fontSizeIndex,
-                onFontSizeChange = { index ->
-                    viewModel.updateConfig(
-                        config.copy(
-                            textConfig = config.textConfig.copy(
-                                fontSizeIndex = index
-                            )
+        // ── 字体大小 ──
+        FontSizeSection(
+            currentFontSizeIndex = config.textConfig.fontSizeIndex,
+            onFontSizeChange = { index ->
+                viewModel.updateConfig(
+                    config.copy(
+                        textConfig = config.textConfig.copy(
+                            fontSizeIndex = index
                         )
                     )
-                }
-            )
+                )
+            }
+        )
 
 //            // ── 间距控制 ──
 //            SpacingSection(
@@ -87,14 +76,13 @@ fun ReaderSettingsPanel() {
 //                }
 //            )
 
-            // ── 阅读模式 ──
-            ReadingModeSection(
-                currentMode = config.readingMode,
-                onModeChange = { mode ->
-                    viewModel.updateConfig(config.copy(readingMode = mode))
-                }
-            )
-        }
+        // ── 阅读模式 ──
+        ReadingModeSection(
+            currentMode = config.readingMode,
+            onModeChange = { mode ->
+                viewModel.updateConfig(config.copy(readingMode = mode))
+            }
+        )
     }
 }
 
