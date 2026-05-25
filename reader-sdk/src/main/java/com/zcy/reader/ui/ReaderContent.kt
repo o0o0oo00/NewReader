@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -67,7 +68,7 @@ fun ReaderContent(
         // 选中背景层
         Canvas(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(12.dp, 0.dp, 0.dp, 0.dp)
                 .offset(0.dp, (-4).dp),
             onDraw = {
@@ -78,7 +79,7 @@ fun ReaderContent(
         // 文本层 + 手势
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .pointerInput(textLines) {
                     detectTapGestures(
                         onPress = {

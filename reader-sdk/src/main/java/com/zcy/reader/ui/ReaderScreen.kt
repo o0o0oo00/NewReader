@@ -6,8 +6,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,6 +17,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.ReadingMode
@@ -27,6 +26,7 @@ import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.spToPx
 import com.zcy.reader.model.BookChapter
 import com.zcy.reader.model.TextLine
+import com.zcy.reader.state.ReaderViewModel
 
 /**
  * 阅读器统一入口 Composable
@@ -38,26 +38,42 @@ import com.zcy.reader.model.TextLine
  * @param onChapterChange   章节切换回调
  * @param onProgressChanged 阅读进度变更回调（可选）
  */
+
+@Composable
+fun NewReaderScreen(modifier: Modifier = Modifier, chapter: BookChapter) {
+    NewReaderTheme() {
+        ReaderScreen(
+            chapters = listOf(chapter),
+            currentChapterIndex = 0,
+            modifier = modifier,
+        )
+    }
+}
+
 @Composable
 fun ReaderScreen(
-    config: ReaderConfig,
     chapters: List<BookChapter>,
     currentChapterIndex: Int,
-    onConfigChange: (ReaderConfig) -> Unit,
-    onChapterChange: (Int) -> Unit,
-    onProgressChanged: ((Float) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // ── 排版计算 ──
     val currentChapter = chapters.getOrNull(currentChapterIndex)
+    var showSettings by remember { mutableStateOf(false) }
 
+    val viewModel: ReaderViewModel = viewModel()
+    val config = viewModel.config
+    println("ReaderScreen updateConfig $config")
+    val onConfigChange: (ReaderConfig) -> Unit = {
+        viewModel.updateConfig(it)
+    }
     // ── 竖滑模式 ──
     if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
         VerticalScrollReader(
             chapter = currentChapter,
             config = config,
-            modifier = modifier,
-            onConfigChange = onConfigChange,
+            onTap = {
+                viewModel.isShowSettings = !viewModel.isShowSettings
+            }
         )
     }
     // ── 横滑模式 ──
@@ -69,44 +85,32 @@ fun ReaderScreen(
             onConfigChange = onConfigChange,
         )
     }
+    // 设置面板
+    if (viewModel.isShowSettings) {
+        ReaderSettingsPanel(
+            config = config,
+            onConfigChange = onConfigChange,
+            onDismiss = { viewModel.isShowSettings = false }
+        )
+    }
 }
 
 @Composable
 private fun VerticalScrollReader(
     chapter: BookChapter?,
     config: ReaderConfig,
-    modifier: Modifier,
-    onConfigChange: (ReaderConfig) -> Unit,
+    onTap: () -> Unit
 ) {
-    var showSettings by remember { mutableStateOf(false) }
-    val scrollState = rememberScrollState()
+    println("recompose VerticalScrollReader")
+    ReaderContent(
+        chapter = chapter,
+        textConfig = config.textConfig,
+        modifier = Modifier.padding(top = 8.dp),
+        onTap = onTap,
+        onDoubleTap = {
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-        ) {
-            ReaderContent(
-                chapter = chapter,
-                textConfig = config.textConfig,
-                modifier = Modifier.padding(top = 8.dp),
-                onTap = { showSettings = !showSettings },
-                onDoubleTap = {
-                    // TODO: 双击缩放
-                },
-            )
-        }
-
-        // 设置面板
-        if (showSettings) {
-            ReaderSettingsPanel(
-                config = config,
-                onConfigChange = onConfigChange,
-                onDismiss = { showSettings = false }
-            )
-        }
-    }
+        },
+    )
 }
 
 @Composable

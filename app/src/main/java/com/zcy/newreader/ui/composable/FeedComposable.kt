@@ -34,14 +34,12 @@ import androidx.paging.compose.itemKey
 import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.viewmodel.ShortLoadState
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
-import com.zcy.reader.config.ReaderTextConfig
-import com.zcy.reader.ui.ReaderContent
+import com.zcy.reader.ui.NewReaderScreen
 
 
 @Composable
 fun FeedScreen(
     modifier: Modifier,
-    textConfig: ReaderTextConfig = ReaderTextConfig(),
     viewModel: ShortViewModel = viewModel()
 ) {
     // 收集状态
@@ -73,9 +71,8 @@ fun FeedScreen(
                 val contents = (contentState as ShortLoadState.Success).data
                 item {
                     Column() {
-                        ReaderContent(
+                        NewReaderScreen(
                             chapter = contents.chapter,
-                            textConfig = textConfig,
                         )
                         // --- 运营活动 ---
                         when (campaignsState) {

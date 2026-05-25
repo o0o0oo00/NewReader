@@ -1,7 +1,5 @@
 package com.zcy.reader.ui
 
-import android.graphics.Typeface
-import android.text.TextPaint
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -9,9 +7,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import com.zcy.reader.config.ReaderTextConfig
+import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderThemeType
 import com.zcy.reader.engine.spToPx
+import com.zcy.reader.state.LocalReaderConfig
+import com.zcy.reader.state.LocalReaderPaint
 
 val LightReadingColorScheme by lazy {
     lightColorScheme(
@@ -54,21 +54,11 @@ val YellowReadingColorScheme by lazy {
 }
 
 val LocalColorScheme = compositionLocalOf { LightReadingColorScheme }
-val LocalReaderTextConfig = compositionLocalOf { ReaderTextConfig() }
-val LocalReaderPaint = compositionLocalOf {
-    TextPaint().apply {
-        color = Color.Black.toArgb()
-        textSize = 23.toFloat().spToPx()
-        typeface = Typeface.DEFAULT
-        isAntiAlias = true
-        isSubpixelText = true
-    }
-}
 
 @Composable
 fun NewReaderTheme(
-    themeType: ReaderThemeType,
-    textConfig: ReaderTextConfig = ReaderTextConfig(),
+    themeType: ReaderThemeType = ReaderThemeType.LIGHT,
+    readerConfig: ReaderConfig = ReaderConfig(),
     content: @Composable () -> Unit
 ) {
     val colorScheme = when (themeType) {
@@ -78,6 +68,7 @@ fun NewReaderTheme(
         ReaderThemeType.YELLOW -> YellowReadingColorScheme
     }
 
+    val textConfig = readerConfig.textConfig
     val readerPaint = LocalReaderPaint.current.apply {
         color = colorScheme.primary.toArgb()
         textSize = textConfig.fontSize.toFloat().spToPx()
@@ -85,7 +76,7 @@ fun NewReaderTheme(
 
     CompositionLocalProvider(
         LocalColorScheme provides colorScheme,
-        LocalReaderTextConfig provides textConfig,
+        LocalReaderConfig provides readerConfig,
         LocalReaderPaint provides readerPaint,
         content = content
     )

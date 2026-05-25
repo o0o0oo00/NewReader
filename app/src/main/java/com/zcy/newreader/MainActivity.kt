@@ -16,58 +16,35 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.zcy.newreader.ui.composable.FeedScreen
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
-import com.zcy.reader.config.ReaderConfig
-import com.zcy.reader.ui.NewReaderTheme
-import com.zcy.reader.ui.ReaderSettingsPanel
+import com.zcy.reader.state.ReaderViewModel
 
 class MainActivity : ComponentActivity() {
     private val viewModel: ShortViewModel by viewModels()
+    private val readerViewModel: ReaderViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            var showSettings by remember { mutableStateOf(false) }
             // 统一配置，聚合所有设置项
-            var readerConfig by remember {
-                mutableStateOf(ReaderConfig())
-            }
-
-            NewReaderTheme(readerConfig.theme, readerConfig.textConfig) {
-                Scaffold(modifier = Modifier.fillMaxSize(), floatingActionButton = {
-                    FloatingActionButton(onClick = {
-                        showSettings = !showSettings
-                    }) {
-                        Icon(
-                            if (showSettings) Icons.Default.Add else Icons.Default.Settings,
-                            contentDescription = if (showSettings) "关闭设置" else "打开设置"
-                        )
-                    }
-                }) { innerPadding ->
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        FeedScreen(
-                            modifier = Modifier
-                                .padding(innerPadding)
-                                .fillMaxSize(),
-                            textConfig = readerConfig.textConfig,
-                        )
-
-                        if (showSettings) {
-                            ReaderSettingsPanel(
-                                config = readerConfig,
-                                onConfigChange = { newConfig ->
-                                    readerConfig = newConfig
-                                },
-                                onDismiss = { showSettings = false }
-                            )
-                        }
-                    }
+            Scaffold(modifier = Modifier.fillMaxSize(), floatingActionButton = {
+                FloatingActionButton(onClick = {
+                    readerViewModel.isShowSettings = !readerViewModel.isShowSettings
+                }) {
+                    Icon(
+                        if (readerViewModel.isShowSettings) Icons.Default.Add else Icons.Default.Settings,
+                        contentDescription = if (readerViewModel.isShowSettings) "关闭设置" else "打开设置"
+                    )
+                }
+            }) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FeedScreen(
+                        modifier = Modifier
+                            .padding(innerPadding)
+                            .fillMaxSize(),
+                    )
                 }
             }
         }
