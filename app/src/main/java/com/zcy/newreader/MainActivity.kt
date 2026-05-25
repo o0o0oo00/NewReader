@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import com.zcy.newreader.ui.composable.FeedScreen
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
 import com.zcy.reader.state.ReaderViewModel
+import com.zcy.reader.ui.ReaderSettingsPanel
 
 class MainActivity : ComponentActivity() {
     private val viewModel: ShortViewModel by viewModels()
@@ -31,11 +32,11 @@ class MainActivity : ComponentActivity() {
             // 统一配置，聚合所有设置项
             Scaffold(modifier = Modifier.fillMaxSize(), floatingActionButton = {
                 FloatingActionButton(onClick = {
-                    readerViewModel.isShowSettings = !readerViewModel.isShowSettings
+                    readerViewModel.toggleSettings()
                 }) {
                     Icon(
-                        if (readerViewModel.isShowSettings) Icons.Default.Add else Icons.Default.Settings,
-                        contentDescription = if (readerViewModel.isShowSettings) "关闭设置" else "打开设置"
+                        if (readerViewModel.settingState()) Icons.Default.Add else Icons.Default.Settings,
+                        contentDescription = if (readerViewModel.settingState()) "关闭设置" else "打开设置"
                     )
                 }
             }) { innerPadding ->
@@ -45,6 +46,9 @@ class MainActivity : ComponentActivity() {
                             .padding(innerPadding)
                             .fillMaxSize(),
                     )
+                    if (readerViewModel.settingState()) {
+                        ReaderSettingsPanel()
+                    }
                 }
             }
         }

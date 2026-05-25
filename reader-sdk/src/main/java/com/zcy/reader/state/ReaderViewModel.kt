@@ -23,7 +23,13 @@ import com.zcy.reader.config.ReaderTextConfig
  */
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
 
-    var isShowSettings by mutableStateOf(false)
+    private var isShowSettings by mutableStateOf(false)
+
+    fun toggleSettings() {
+        isShowSettings = !isShowSettings
+    }
+
+    fun settingState() = isShowSettings
 
     /** 统一配置，包含主题/字号/间距/阅读模式等所有设置 */
     var config: ReaderConfig by mutableStateOf(ReaderConfig())

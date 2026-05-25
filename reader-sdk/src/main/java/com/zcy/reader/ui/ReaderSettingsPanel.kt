@@ -26,29 +26,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.zcy.reader.config.ReaderConfig
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReaderThemeType
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.config.fontSizeList
+import com.zcy.reader.onClick
+import com.zcy.reader.state.ReaderViewModel
 
 @Composable
-fun ReaderSettingsPanel(
-    config: ReaderConfig,
-    onConfigChange: (ReaderConfig) -> Unit,
-    onDismiss: () -> Unit
-) {
-    println("recompose ReaderSettingsPanel: $config")
+fun ReaderSettingsPanel() {
+    val viewModel: ReaderViewModel = viewModel()
+    val config = viewModel.config
+    println("recompose ReaderSettingsPanel: $config isShowSettings:${viewModel.settingState()}")
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .clickable { onDismiss() }
+            .background(Color.Black.copy(alpha = 0.5f))
+            .onClick {
+                viewModel.toggleSettings()
+            }
+        // 不设置 contentAlignment，默认为 Alignment.TopStart
     ) {
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(Alignment.BottomCenter)  // ✅ 这个现在会生效了
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .background(MaterialTheme.colorScheme.background)
@@ -59,7 +61,7 @@ fun ReaderSettingsPanel(
             ThemeSection(
                 currentTheme = config.theme,
                 onThemeSelected = { theme ->
-                    onConfigChange(config.copy(theme = theme))
+                    viewModel.updateConfig(config.copy(theme = theme))
                 }
             )
 
@@ -67,7 +69,13 @@ fun ReaderSettingsPanel(
             FontSizeSection(
                 currentFontSizeIndex = config.textConfig.fontSizeIndex,
                 onFontSizeChange = { index ->
-                    onConfigChange(config.copy(textConfig = config.textConfig.copy(fontSizeIndex = index)))
+                    viewModel.updateConfig(
+                        config.copy(
+                            textConfig = config.textConfig.copy(
+                                fontSizeIndex = index
+                            )
+                        )
+                    )
                 }
             )
 
@@ -83,7 +91,7 @@ fun ReaderSettingsPanel(
             ReadingModeSection(
                 currentMode = config.readingMode,
                 onModeChange = { mode ->
-                    onConfigChange(config.copy(readingMode = mode))
+                    viewModel.updateConfig(config.copy(readingMode = mode))
                 }
             )
         }
@@ -175,7 +183,7 @@ private fun FontSizeSection(
                     Icons.Default.Remove,
                     contentDescription = "减小字体",
                     tint = if (currentFontSizeIndex > 0) MaterialTheme.colorScheme.onPrimary
-                           else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 )
             }
 
@@ -210,7 +218,7 @@ private fun FontSizeSection(
                     Icons.Default.Add,
                     contentDescription = "增大字体",
                     tint = if (currentFontSizeIndex < fontSizeList.lastIndex) MaterialTheme.colorScheme.onPrimary
-                           else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 )
             }
         }
@@ -280,23 +288,11 @@ private fun ReadingModeSection(
                     Text(
                         text = label,
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface,
+                        else MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }
             }
         }
-    }
-}
-
-@Preview
-@Composable
-private fun ReaderSettingsPanelPreview() {
-    NewReaderTheme(ReaderThemeType.LIGHT) {
-        ReaderSettingsPanel(
-            config = ReaderConfig(),
-            onConfigChange = {},
-            onDismiss = {}
-        )
     }
 }

@@ -58,7 +58,6 @@ fun ReaderScreen(
 ) {
     // ── 排版计算 ──
     val currentChapter = chapters.getOrNull(currentChapterIndex)
-    var showSettings by remember { mutableStateOf(false) }
 
     val viewModel: ReaderViewModel = viewModel()
     val config = viewModel.config
@@ -66,31 +65,19 @@ fun ReaderScreen(
     val onConfigChange: (ReaderConfig) -> Unit = {
         viewModel.updateConfig(it)
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
-            VerticalScrollReader(
-                chapter = currentChapter,
-                config = config,
-                onTap = {
-                    viewModel.isShowSettings = !viewModel.isShowSettings
-                }
-            )
-        } else {
-            HorizontalPageReader(
-                chapter = currentChapter,
-                config = config,
-                modifier = modifier,
-                onConfigChange = onConfigChange,
-            )
-        }
-        // 设置面板
-        if (viewModel.isShowSettings) {
-            ReaderSettingsPanel(
-                config = config,
-                onConfigChange = onConfigChange,
-                onDismiss = { viewModel.isShowSettings = false }
-            )
-        }
+    if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
+        VerticalScrollReader(
+            chapter = currentChapter,
+            config = config,
+            onTap = {}
+        )
+    } else {
+        HorizontalPageReader(
+            chapter = currentChapter,
+            config = config,
+            modifier = modifier,
+            onConfigChange = onConfigChange,
+        )
     }
 }
 
