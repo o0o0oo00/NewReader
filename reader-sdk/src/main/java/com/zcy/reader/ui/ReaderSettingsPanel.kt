@@ -32,7 +32,6 @@ import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderThemeType
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.config.fontSizeList
-import com.zcy.reader.config.spacingLevelNames
 
 @Composable
 fun ReaderSettingsPanel(
@@ -40,10 +39,11 @@ fun ReaderSettingsPanel(
     onConfigChange: (ReaderConfig) -> Unit,
     onDismiss: () -> Unit
 ) {
+    println("recompose ReaderSettingsPanel: $config")
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(Color.Black)
             .clickable { onDismiss() }
     ) {
         Column(
@@ -71,13 +71,13 @@ fun ReaderSettingsPanel(
                 }
             )
 
-            // ── 间距控制 ──
-            SpacingSection(
-                currentSpacingLevel = config.textConfig.spacingLevel,
-                onSpacingLevelChange = { level ->
-                    onConfigChange(config.copy(textConfig = config.textConfig.copy(spacingLevel = level)))
-                }
-            )
+//            // ── 间距控制 ──
+//            SpacingSection(
+//                currentSpacingLevel = config.textConfig.spacingLevel,
+//                onSpacingLevelChange = { level ->
+//                    onConfigChange(config.copy(textConfig = config.textConfig.copy(spacingLevel = level)))
+//                }
+//            )
 
             // ── 阅读模式 ──
             ReadingModeSection(
@@ -236,28 +236,7 @@ private fun SpacingSection(
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.Center
         ) {
-            spacingLevelNames.forEachIndexed { index, name ->
-                val isSelected = currentSpacingLevel == index
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surface
-                        )
-                        .clickable { onSpacingLevelChange(index) }
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = name,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            }
+
         }
     }
 }

@@ -45,7 +45,7 @@ fun NewReaderScreen(modifier: Modifier = Modifier, chapter: BookChapter) {
         ReaderScreen(
             chapters = listOf(chapter),
             currentChapterIndex = 0,
-            modifier = modifier,
+            modifier = modifier.fillMaxSize(),
         )
     }
 }
@@ -66,32 +66,31 @@ fun ReaderScreen(
     val onConfigChange: (ReaderConfig) -> Unit = {
         viewModel.updateConfig(it)
     }
-    // ── 竖滑模式 ──
-    if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
-        VerticalScrollReader(
-            chapter = currentChapter,
-            config = config,
-            onTap = {
-                viewModel.isShowSettings = !viewModel.isShowSettings
-            }
-        )
-    }
-    // ── 横滑模式 ──
-    else {
-        HorizontalPageReader(
-            chapter = currentChapter,
-            config = config,
-            modifier = modifier,
-            onConfigChange = onConfigChange,
-        )
-    }
-    // 设置面板
-    if (viewModel.isShowSettings) {
-        ReaderSettingsPanel(
-            config = config,
-            onConfigChange = onConfigChange,
-            onDismiss = { viewModel.isShowSettings = false }
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
+            VerticalScrollReader(
+                chapter = currentChapter,
+                config = config,
+                onTap = {
+                    viewModel.isShowSettings = !viewModel.isShowSettings
+                }
+            )
+        } else {
+            HorizontalPageReader(
+                chapter = currentChapter,
+                config = config,
+                modifier = modifier,
+                onConfigChange = onConfigChange,
+            )
+        }
+        // 设置面板
+        if (viewModel.isShowSettings) {
+            ReaderSettingsPanel(
+                config = config,
+                onConfigChange = onConfigChange,
+                onDismiss = { viewModel.isShowSettings = false }
+            )
+        }
     }
 }
 
@@ -159,14 +158,6 @@ private fun HorizontalPageReader(
                 lines = page.lines,
                 textConfig = config.textConfig,
                 onTap = { showSettings = !showSettings },
-            )
-        }
-
-        if (showSettings) {
-            ReaderSettingsPanel(
-                config = config,
-                onConfigChange = onConfigChange,
-                onDismiss = { showSettings = false }
             )
         }
     }

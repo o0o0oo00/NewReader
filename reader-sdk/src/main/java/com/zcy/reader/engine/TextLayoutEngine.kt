@@ -8,7 +8,6 @@ import com.zcy.reader.model.TextChar
 import com.zcy.reader.model.TextLine
 
 val paragraphIndent: String = "　　"
-val paddingStart = 12f
 
 fun String.splitChapter(withIndent: Boolean = false): MutableList<String> {
     val mutableList = mutableListOf<String>()
@@ -36,7 +35,8 @@ fun createTextLines(
         isAntiAlias = true
         textSize = config.fontSize.toFloat().spToPx()
     }
-    val visibleWidth = screenWidth - (paddingStart.dpToPx() * 2)
+    val padding = config.padding.dpToPx()
+    val visibleWidth = screenWidth - (padding * 2f)
     val lineSpacing = config.lineSpacing.dpToPx().toInt()
     val paragraphSpacing = config.paragraphSpacing.toFloat().dpToPx().toInt()
 
@@ -70,8 +70,8 @@ fun createTextLines(
                 val textLine = TextLine(
                     lineTop,
                     lineTop + lineHeight,
-                    if (isLastLine) layout.getLineRight(lineIndex) + paddingStart
-                    else screenWidth - paddingStart,
+                    if (isLastLine) layout.getLineRight(lineIndex) + padding
+                    else screenWidth - padding,
                     isLastLine,
                     words,
                     chars,

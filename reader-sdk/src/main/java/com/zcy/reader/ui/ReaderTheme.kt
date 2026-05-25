@@ -6,12 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderThemeType
-import com.zcy.reader.engine.spToPx
-import com.zcy.reader.state.LocalReaderConfig
-import com.zcy.reader.state.LocalReaderPaint
 
 val LightReadingColorScheme by lazy {
     lightColorScheme(
@@ -58,7 +53,6 @@ val LocalColorScheme = compositionLocalOf { LightReadingColorScheme }
 @Composable
 fun NewReaderTheme(
     themeType: ReaderThemeType = ReaderThemeType.LIGHT,
-    readerConfig: ReaderConfig = ReaderConfig(),
     content: @Composable () -> Unit
 ) {
     val colorScheme = when (themeType) {
@@ -68,16 +62,16 @@ fun NewReaderTheme(
         ReaderThemeType.YELLOW -> YellowReadingColorScheme
     }
 
-    val textConfig = readerConfig.textConfig
-    val readerPaint = LocalReaderPaint.current.apply {
-        color = colorScheme.primary.toArgb()
-        textSize = textConfig.fontSize.toFloat().spToPx()
-    }
+//    val textConfig = readerConfig.textConfig
+//    val readerPaint = LocalReaderPaint.current.apply {
+//        color = colorScheme.primary.toArgb()
+//        textSize = textConfig.fontSize.toFloat().spToPx()
+//    }
 
     CompositionLocalProvider(
         LocalColorScheme provides colorScheme,
-        LocalReaderConfig provides readerConfig,
-        LocalReaderPaint provides readerPaint,
+//        LocalReaderConfig provides readerConfig,
+//        LocalReaderPaint provides readerPaint,
         content = content
     )
 }
