@@ -56,6 +56,10 @@ class MainActivity : ComponentActivity() {
         var lastBackPressTime = 0L
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (readerViewModel.settingState()) {
+                    readerViewModel.toggleSettings()
+                    return
+                }
                 if (System.currentTimeMillis() - lastBackPressTime < 2000) {
                     finish()
                 } else {

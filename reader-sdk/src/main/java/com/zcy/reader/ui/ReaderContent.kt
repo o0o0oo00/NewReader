@@ -18,28 +18,28 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.zcy.reader.config.ReaderTextConfig
+import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.pxToDp
-import com.zcy.reader.engine.spToPx
 import com.zcy.reader.engine.splitChapter
 import com.zcy.reader.model.BookChapter
 import com.zcy.reader.model.TextLine
+import com.zcy.reader.state.LocalReaderPaint
 
 @Composable
 fun ReaderContent(
     chapter: BookChapter?,
-    textConfig: ReaderTextConfig,
+    readerConfig: ReaderConfig,
     modifier: Modifier = Modifier,
     onTap: () -> Unit = {},
     onDoubleTap: () -> Unit = {},
     onLongPressLine: ((TextLine) -> Unit)? = null,
 ) {
-    val textLines = remember(chapter, textConfig) {
+    val textConfig = readerConfig.textConfig
+    val textLines = remember(chapter, readerConfig) {
         chapter?.let {
             createTextLines(
                 it.content.splitChapter(),
@@ -55,14 +55,7 @@ fun ReaderContent(
     val selectedLineIndex = remember { mutableStateOf<TextLine?>(null) }
     val colorScheme = LocalColorScheme.current
 
-    val paint = remember(textConfig) {
-        TextPaint().apply {
-            color = colorScheme.primary.toArgb()
-            textSize = textConfig.fontSize.toFloat().spToPx()
-            isAntiAlias = true
-            isSubpixelText = true
-        }
-    }
+    val paint = LocalReaderPaint.current
 
     Box(modifier = modifier.height(totalHeight)) {
         // 选中背景层

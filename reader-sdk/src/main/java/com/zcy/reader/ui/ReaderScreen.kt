@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReaderConfig
@@ -26,6 +25,7 @@ import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.spToPx
 import com.zcy.reader.model.BookChapter
 import com.zcy.reader.model.TextLine
+import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.ReaderViewModel
 
 /**
@@ -41,12 +41,16 @@ import com.zcy.reader.state.ReaderViewModel
 
 @Composable
 fun NewReaderScreen(modifier: Modifier = Modifier, chapter: BookChapter) {
-    NewReaderTheme() {
+    val viewModel: ReaderViewModel = viewModel()
+    val config = viewModel.config
+    NewReaderTheme(config) {
         ReaderScreen(
             chapters = listOf(chapter),
             currentChapterIndex = 0,
             modifier = modifier.fillMaxSize(),
-        )
+        ) {
+            viewModel.updateConfig(it)
+        }
     }
 }
 
@@ -55,16 +59,14 @@ fun ReaderScreen(
     chapters: List<BookChapter>,
     currentChapterIndex: Int,
     modifier: Modifier = Modifier,
+    onConfigChange: (ReaderConfig) -> Unit,
 ) {
     // ── 排版计算 ──
     val currentChapter = chapters.getOrNull(currentChapterIndex)
 
-    val viewModel: ReaderViewModel = viewModel()
-    val config = viewModel.config
+    val config = LocalReaderConfig.current
     println("ReaderScreen updateConfig $config")
-    val onConfigChange: (ReaderConfig) -> Unit = {
-        viewModel.updateConfig(it)
-    }
+
     if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
         VerticalScrollReader(
             chapter = currentChapter,
@@ -90,7 +92,7 @@ private fun VerticalScrollReader(
     println("recompose VerticalScrollReader")
     ReaderContent(
         chapter = chapter,
-        textConfig = config.textConfig,
+        readerConfig = config,
         modifier = Modifier.padding(top = 8.dp),
         onTap = onTap,
         onDoubleTap = {
@@ -107,15 +109,15 @@ private fun HorizontalPageReader(
     onConfigChange: (ReaderConfig) -> Unit,
 ) {
     var showSettings by remember { mutableStateOf(false) }
-    val allLines = remember(chapter, config.textConfig) {
+    val textConfig = config.textConfig
+    val allLines = remember(chapter, textConfig) {
         chapter?.let {
             createTextLines(
                 it.content.split("\n").map { line -> line.trim() },
-                config.textConfig
+                textConfig
             )
         } ?: emptyList()
     }
-    val screenHeightPx = LocalConfiguration.current.screenHeightDp.dp
     val pageInfos = remember(allLines) {
         PageSplitEngine.splitToPages(
             allLines = allLines,

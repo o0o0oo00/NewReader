@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,20 +115,17 @@ private fun ThemeSection(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(
-                                if (currentTheme == theme) MaterialTheme.colorScheme.primary
-                                else color
-                            )
+                            .background(color)
                             .size(60.dp)
                             .clickable { onThemeSelected(theme) },
                         contentAlignment = Alignment.Center
                     ) {
                         if (currentTheme == theme) {
                             Icon(
-                                Icons.Default.Add,
+                                Icons.Default.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(30.dp),
-                                tint = Color.White
+                                tint = if (currentTheme == ReaderThemeType.DARK) Color.White else Color.Black
                             )
                         }
                     }
