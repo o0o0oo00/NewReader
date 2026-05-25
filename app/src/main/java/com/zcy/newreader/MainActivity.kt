@@ -54,7 +54,8 @@ class MainActivity : ComponentActivity() {
                         FeedScreen(
                             modifier = Modifier
                                 .padding(innerPadding)
-                                .fillMaxSize()
+                                .fillMaxSize(),
+                            textConfig = readerConfig.textConfig,
                         )
 
                         if (showSettings) {
@@ -62,9 +63,6 @@ class MainActivity : ComponentActivity() {
                                 config = readerConfig,
                                 onConfigChange = { newConfig ->
                                     readerConfig = newConfig
-                                    // 同步到 ViewModel 触发重排
-                                    viewModel.textLayoutConfig = newConfig.textConfig
-                                    viewModel.reloadContent()
                                 },
                                 onDismiss = { showSettings = false }
                             )

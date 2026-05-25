@@ -1,8 +1,5 @@
 package com.zcy.newreader.ui.viewmodel
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -10,9 +7,7 @@ import androidx.paging.cachedIn
 import androidx.paging.map
 import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.viewmodel.repository.ShortRepository
-import com.zcy.reader.config.ReaderTextConfig
-import com.zcy.reader.engine.createTextLines
-import com.zcy.reader.engine.splitChapter
+import com.zcy.reader.model.BookChapter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,8 +16,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class ShortViewModel(val repository: ShortRepository = ShortRepository()) : ViewModel() {
-
-    var textLayoutConfig: ReaderTextConfig by mutableStateOf(ReaderTextConfig(5))
 
     // --- 1. 主要内容 (保持简单 StateFlow) ---
     private val _contentState =
@@ -44,36 +37,17 @@ class ShortViewModel(val repository: ShortRepository = ShortRepository()) : View
             }
         }
 
-    private var rawParagraphs: List<String> = emptyList()
-
     init {
         loadContent()
-    }
-
-    fun updateTextConfig(index: Int) {
-        textLayoutConfig = ReaderTextConfig(index)
-    }
-
-    fun reloadContent() {
-        if (rawParagraphs.isNotEmpty()) {
-            viewModelScope.launch {
-                val textlines = createTextLines(rawParagraphs, textLayoutConfig)
-                _contentState.value = ShortLoadState.Success(UiItem.ContentItem(textlines))
-            }
-        }
     }
 
     private fun loadContent() {
         viewModelScope.launch {
             _contentState.value = ShortLoadState.Loading
             try {
-                val contents = repository.getContents().let {
-                    val paragraphs = it.content.splitChapter()
-                    rawParagraphs = paragraphs
-                    val textlines = createTextLines(paragraphs, textLayoutConfig)
-                    UiItem.ContentItem(textlines)
-                }
-                _contentState.value = ShortLoadState.Success(contents)
+                val bean = repository.getContents()
+                val chapter = BookChapter(bean.id, bean.title, bean.content)
+                _contentState.value = ShortLoadState.Success(UiItem.ContentItem(chapter))
                 loadCampaigns()
             } catch (e: Exception) {
                 _contentState.value = ShortLoadState.Error(e.message ?: "Error")

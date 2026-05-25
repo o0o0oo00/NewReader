@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -21,18 +22,34 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.zcy.reader.config.ReaderTextConfig
+import com.zcy.reader.engine.createTextLines
+import com.zcy.reader.engine.pxToDp
 import com.zcy.reader.engine.spToPx
+import com.zcy.reader.engine.splitChapter
+import com.zcy.reader.model.BookChapter
 import com.zcy.reader.model.TextLine
 
 @Composable
 fun ReaderContent(
-    textLines: List<TextLine>,
+    chapter: BookChapter?,
     textConfig: ReaderTextConfig,
     modifier: Modifier = Modifier,
     onTap: () -> Unit = {},
     onDoubleTap: () -> Unit = {},
     onLongPressLine: ((TextLine) -> Unit)? = null,
 ) {
+    val textLines = remember(chapter, textConfig) {
+        chapter?.let {
+            createTextLines(
+                it.content.splitChapter(),
+                textConfig
+            )
+        } ?: emptyList()
+    }
+    val totalHeight = remember(textLines) {
+        if (textLines.isNotEmpty()) textLines.last().bottom.pxToDp().dp else 0.dp
+    }
+
     val context = LocalContext.current
     val selectedLineIndex = remember { mutableStateOf<TextLine?>(null) }
     val colorScheme = LocalColorScheme.current
@@ -46,7 +63,7 @@ fun ReaderContent(
         }
     }
 
-    Box {
+    Box(modifier = modifier.height(totalHeight)) {
         // 选中背景层
         Canvas(
             modifier = Modifier
@@ -60,7 +77,7 @@ fun ReaderContent(
 
         // 文本层 + 手势
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(textLines) {
                     detectTapGestures(

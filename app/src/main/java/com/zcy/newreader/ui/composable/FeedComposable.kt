@@ -18,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -32,21 +31,19 @@ import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
-import com.zcy.newreader.ext.pxToDp
 import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.viewmodel.ShortLoadState
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
-import com.zcy.reader.engine.paddingStart
+import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.ui.ReaderContent
 
 
 @Composable
-fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
-    // 监听字体大小变化，实时更新内容
-    LaunchedEffect(viewModel.textLayoutConfig) {
-        viewModel.reloadContent()
-    }
-
+fun FeedScreen(
+    modifier: Modifier,
+    textConfig: ReaderTextConfig = ReaderTextConfig(),
+    viewModel: ShortViewModel = viewModel()
+) {
     // 收集状态
     val contentState by viewModel.contentState.collectAsState()
     val campaignsState by viewModel.campaignsState.collectAsState()
@@ -76,14 +73,9 @@ fun FeedScreen(modifier: Modifier, viewModel: ShortViewModel = viewModel()) {
                 val contents = (contentState as ShortLoadState.Success).data
                 item {
                     Column() {
-                        val textLines = contents.textLines
-                        val miniHeight = textLines.last().bottom.pxToDp()
                         ReaderContent(
-                            textLines = textLines,
-                            textConfig = viewModel.textLayoutConfig,
-                            modifier = Modifier
-                                .height(miniHeight.dp)
-                                .padding(paddingStart.dp, 0.dp)
+                            chapter = contents.chapter,
+                            textConfig = textConfig,
                         )
                         // --- 运营活动 ---
                         when (campaignsState) {
