@@ -30,11 +30,8 @@ var lineHeight = 0
 fun createTextLines(
     paragraphs: List<String>,
     config: ReaderTextConfig,
+    textPaint: TextPaint,
 ): List<TextLine> {
-    val textPaint = TextPaint().apply {
-        isAntiAlias = true
-        textSize = config.fontSize.toFloat().spToPx()
-    }
     val padding = config.padding.dpToPx()
     val visibleWidth = screenWidth - (padding * 2f)
     val lineSpacing = config.lineSpacing.dpToPx().toInt()

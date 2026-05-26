@@ -1,53 +1,41 @@
 package com.zcy.reader.ui
 
-import android.text.TextPaint
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReaderConfig
-import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.createTextLines
-import com.zcy.reader.engine.spToPx
+import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.model.BookChapter
 import com.zcy.reader.model.TextLine
 import com.zcy.reader.state.LocalReaderConfig
+import com.zcy.reader.state.LocalReaderPaint
 import com.zcy.reader.state.ReaderViewModel
 
-/**
- * 阅读器统一入口 Composable
- *
- * @param config        所有用户设置项
- * @param chapters      章节列表（外部提供，网络/本地）
- * @param currentChapterIndex 当前阅读的章节索引
- * @param onConfigChange    设置变更回调
- * @param onChapterChange   章节切换回调
- * @param onProgressChanged 阅读进度变更回调（可选）
- */
-
 @Composable
-fun NewReaderScreen(modifier: Modifier = Modifier, chapter: BookChapter) {
+fun NewReader(chapter: BookChapter) {
     val viewModel: ReaderViewModel = viewModel()
     val config = viewModel.config
     NewReaderTheme(config) {
         ReaderScreen(
-            chapters = listOf(chapter),
-            currentChapterIndex = 0,
-            modifier = modifier.fillMaxSize(),
+            chapter = chapter,
+            modifier = Modifier.fillMaxSize(),
         ) {
             viewModel.updateConfig(it)
         }
@@ -55,30 +43,24 @@ fun NewReaderScreen(modifier: Modifier = Modifier, chapter: BookChapter) {
 }
 
 @Composable
-fun ReaderScreen(
-    chapters: List<BookChapter>,
-    currentChapterIndex: Int,
+private fun ReaderScreen(
+    chapter: BookChapter,
     modifier: Modifier = Modifier,
     onConfigChange: (ReaderConfig) -> Unit,
 ) {
-    // ── 排版计算 ──
-    val currentChapter = chapters.getOrNull(currentChapterIndex)
 
     val config = LocalReaderConfig.current
     println("ReaderScreen updateConfig $config")
 
     if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
         VerticalScrollReader(
-            chapter = currentChapter,
-            config = config,
+            chapter = chapter,
             onTap = {}
         )
     } else {
         HorizontalPageReader(
-            chapter = currentChapter,
-            config = config,
             modifier = modifier,
-            onConfigChange = onConfigChange,
+            chapter = chapter,
         )
     }
 }
@@ -86,13 +68,11 @@ fun ReaderScreen(
 @Composable
 private fun VerticalScrollReader(
     chapter: BookChapter?,
-    config: ReaderConfig,
     onTap: () -> Unit
 ) {
     println("recompose VerticalScrollReader")
     ReaderContent(
         chapter = chapter,
-        readerConfig = config,
         modifier = Modifier.padding(top = 8.dp),
         onTap = onTap,
         onDoubleTap = {
@@ -103,70 +83,54 @@ private fun VerticalScrollReader(
 
 @Composable
 private fun HorizontalPageReader(
+    modifier: Modifier = Modifier,
     chapter: BookChapter?,
-    config: ReaderConfig,
-    modifier: Modifier,
-    onConfigChange: (ReaderConfig) -> Unit,
 ) {
     var showSettings by remember { mutableStateOf(false) }
-    val textConfig = config.textConfig
+    val current = LocalReaderConfig.current
+    val textPaint = LocalReaderPaint.current
+    val textConfig = current.textConfig
     val allLines = remember(chapter, textConfig) {
         chapter?.let {
             createTextLines(
                 it.content.split("\n").map { line -> line.trim() },
-                textConfig
+                textConfig,
+                textPaint
             )
         } ?: emptyList()
     }
+    val screenHeightPx = LocalConfiguration.current.screenHeightDp.dpToPx()
+
     val pageInfos = remember(allLines) {
         PageSplitEngine.splitToPages(
             allLines = allLines,
-            screenHeightPx = 2000,
+            screenHeightPx = screenHeightPx,
             topPadding = 40,
             bottomPadding = 40,
         )
     }
-    var currentPage by remember { mutableIntStateOf(0) }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        val page = pageInfos.getOrNull(currentPage) ?: return@Box
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            // Determine if we should flip page
-                        },
-                        onHorizontalDrag = { _, _ -> }
-                    )
-                }
-        ) {
-            PageContent(
-                lines = page.lines,
-                textConfig = config.textConfig,
-                onTap = { showSettings = !showSettings },
-            )
-        }
+    val pagerState = rememberPagerState(pageCount = { pageInfos.size })
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(screenHeightPx.dp),
+    ) { page ->
+        val pageInfo = pageInfos.getOrNull(page) ?: return@HorizontalPager
+        PageContent(
+            lines = pageInfo.lines,
+            onTap = { showSettings = !showSettings },
+        )
     }
 }
 
 @Composable
 private fun PageContent(
     lines: List<TextLine>,
-    textConfig: ReaderTextConfig,
     onTap: () -> Unit,
 ) {
-    val colorScheme = LocalColorScheme.current
-    val paint = remember(textConfig) {
-        TextPaint().apply {
-            color = colorScheme.primary.toArgb()
-            textSize = textConfig.fontSize.toFloat().spToPx()
-            isAntiAlias = true
-            isSubpixelText = true
-        }
-    }
+    val paint = LocalReaderPaint.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         lines.forEach { line ->

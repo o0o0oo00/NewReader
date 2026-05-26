@@ -21,29 +21,31 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.pxToDp
 import com.zcy.reader.engine.splitChapter
 import com.zcy.reader.model.BookChapter
 import com.zcy.reader.model.TextLine
+import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 
 @Composable
 fun ReaderContent(
     chapter: BookChapter?,
-    readerConfig: ReaderConfig,
     modifier: Modifier = Modifier,
     onTap: () -> Unit = {},
     onDoubleTap: () -> Unit = {},
     onLongPressLine: ((TextLine) -> Unit)? = null,
 ) {
+    val readerConfig = LocalReaderConfig.current
+    val paint = LocalReaderPaint.current
     val textConfig = readerConfig.textConfig
     val textLines = remember(chapter, readerConfig) {
         chapter?.let {
             createTextLines(
                 it.content.splitChapter(),
-                textConfig
+                textConfig,
+                paint
             )
         } ?: emptyList()
     }
@@ -55,7 +57,6 @@ fun ReaderContent(
     val selectedLineIndex = remember { mutableStateOf<TextLine?>(null) }
     val colorScheme = LocalColorScheme.current
 
-    val paint = LocalReaderPaint.current
 
     Box(modifier = modifier.height(totalHeight)) {
         // 选中背景层

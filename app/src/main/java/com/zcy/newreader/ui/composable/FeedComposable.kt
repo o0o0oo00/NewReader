@@ -34,7 +34,7 @@ import androidx.paging.compose.itemKey
 import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.viewmodel.ShortLoadState
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
-import com.zcy.reader.ui.NewReaderScreen
+import com.zcy.reader.ui.NewReader
 
 
 @Composable
@@ -71,9 +71,7 @@ fun FeedScreen(
                 val contents = (contentState as ShortLoadState.Success).data
                 item {
                     Column() {
-                        NewReaderScreen(
-                            chapter = contents.chapter,
-                        )
+                        NewReader(chapter = contents.chapter,)
                         // --- 运营活动 ---
                         when (campaignsState) {
                             is ShortLoadState.Loading -> Text("活动加载中")
