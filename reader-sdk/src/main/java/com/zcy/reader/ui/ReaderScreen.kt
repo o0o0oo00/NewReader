@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.createTextLines
@@ -36,9 +35,7 @@ fun NewReader(chapter: BookChapter) {
         ReaderScreen(
             chapter = chapter,
             modifier = Modifier.fillMaxSize(),
-        ) {
-            viewModel.updateConfig(it)
-        }
+        )
     }
 }
 
@@ -46,7 +43,6 @@ fun NewReader(chapter: BookChapter) {
 private fun ReaderScreen(
     chapter: BookChapter,
     modifier: Modifier = Modifier,
-    onConfigChange: (ReaderConfig) -> Unit,
 ) {
 
     val config = LocalReaderConfig.current
