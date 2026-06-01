@@ -158,7 +158,10 @@ private fun getCharsNormal(
     return listOf(char)
 }
 
+/** 检测是否包含代理对（emoji 等补充平面字符），有则不能逐字拆分 */
 fun String.containsEmoji(): Boolean {
-    val r2 = Regex("[\\p{So}\\p{Sk}\\p{Sm}\\p{Sc}\\p{S}\\p{Cf}\\p{Cs}]")
-    return r2.containsMatchIn(this)
+    for (ch in this) {
+        if (Character.isSurrogate(ch)) return true
+    }
+    return false
 }
