@@ -24,6 +24,8 @@ import com.zcy.reader.model.TextLine
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 
+data class SelectionInfo(val paragraphIndex: Int = -1, val sentenceIndex: Int = -1)
+
 
 @Composable
 fun PageWithGesture(
@@ -37,7 +39,7 @@ fun PageWithGesture(
         if (textLines.isNotEmpty()) textLines.last().bottom.pxToDp().dp else 0.dp
     }
     val longPressAction = LocalReaderConfig.current.longPressAction
-    val selectedLineIndex = remember { mutableStateOf<TextLine?>(null) }
+    val selectedInfo = remember { mutableStateOf<SelectionInfo?>(null) }
 
     Box(modifier = modifier.height(totalHeight)) {
         // 选中背景层
@@ -46,7 +48,7 @@ fun PageWithGesture(
                 .fillMaxWidth()
                 .offset(0.dp, (-4).dp),
             onDraw = {
-                drawBgRect(selectedLineIndex.value, textLines, longPressAction)
+                drawBgRect(selectedInfo.value, textLines, longPressAction)
             }
         )
 
@@ -57,7 +59,7 @@ fun PageWithGesture(
                 .pointerInput(textLines) {
                     detectTapGestures(
                         onPress = {
-                            selectedLineIndex.value = null
+                            selectedInfo.value = null
                         },
                         onDoubleTap = { onDoubleTap.invoke() },
                         onLongPress = {
@@ -65,8 +67,14 @@ fun PageWithGesture(
                                 line.containsY(it.y.toInt())
                             }
                             if (hitLine != null) {
-                                selectedLineIndex.value = hitLine
-                                onLongPressLine?.invoke(hitLine)
+                                // 根据点击 x 找到具体字符，取该字符的 sentenceIndex
+                                val hitChar = hitLine.chars.find { char ->
+                                    char.contains(it.x)
+                                }
+                                selectedInfo.value = SelectionInfo(
+                                    paragraphIndex = hitLine.paragraphIndex,
+                                    sentenceIndex = hitChar?.sentenceIndex ?: -1
+                                )
                             }
                         },
                         onTap = {
@@ -81,11 +89,11 @@ fun PageWithGesture(
 }
 
 private fun DrawScope.drawBgRect(
-    selectedLine: TextLine?,
+    selectedInfo: SelectionInfo?,
     textLines: List<TextLine>,
     longPressAction: LongPressAction,
 ) {
-    selectedLine?.let { sel ->
+    selectedInfo?.let { sel ->
         val bgColor = Color(0xFFd1ebe3)
 
         when (longPressAction) {
@@ -105,7 +113,8 @@ private fun DrawScope.drawBgRect(
             }
 
             LongPressAction.SENTENCE -> {
-                val targetSentence = sel.chars.firstOrNull()?.sentenceIndex ?: return
+                val targetSentence = sel.sentenceIndex
+                if (targetSentence < 0) return
                 for (line in textLines) {
                     // 找到该行中属于目标句子的字符
                     val sentenceChars = line.chars.filter { it.sentenceIndex == targetSentence }
