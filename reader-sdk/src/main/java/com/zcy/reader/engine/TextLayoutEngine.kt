@@ -26,6 +26,7 @@ fun String.splitChapter(withIndent: Boolean = false): MutableList<String> {
 }
 
 var lineHeight = 0
+private var currentSentence = 0
 
 fun createTextLines(
     paragraphs: List<String>,
@@ -39,6 +40,7 @@ fun createTextLines(
 
     var lineTop = 8f.dpToPx().toInt()
     var baseLine = textPaint.textSize + lineTop
+    currentSentence = 0
     val result = mutableListOf<TextLine>()
 
     paragraphs.forEachIndexed { index, text ->
@@ -85,19 +87,6 @@ fun createTextLines(
         }
     }
 
-    // 逐字扫描，按句子结束标记（。！？…）给每个 TextChar 分配自增 sentenceIndex
-    var currentSentence = 0
-    for (line in result) {
-        for (char in line.chars) {
-            char.sentenceIndex = currentSentence
-            for (ch in char.char) {
-                if (ch == '。' || ch == '！' || ch == '？' || ch == '…') {
-                    currentSentence++
-                }
-            }
-        }
-    }
-
     return result
 }
 
@@ -105,20 +94,20 @@ private fun textChars(
     isLastLine: Boolean,
     words: String,
     visibleWidth: Float,
-    textPaint: TextPaint
+    textPaint: TextPaint,
 ): List<TextChar> {
     val hasEmoji = words.containsEmoji()
     return if (isLastLine || hasEmoji) {
         getCharsNormal(words, textPaint)
     } else {
-        getChars(words, visibleWidth, textPaint)
+        getCharsJustified(words, visibleWidth, textPaint)
     }
 }
 
 /**
- * 两端对齐排版
+ * 两端对齐排版（内含 sentenceIndex 分配）
  */
-private fun getChars(
+private fun getCharsJustified(
     words: String,
     visibleWidth: Float,
     textPaint: TextPaint
@@ -134,14 +123,20 @@ private fun getChars(
     words.forEachIndexed { index, c ->
         x1 = if (index != words.lastIndex) (x + widthsArray[index] + gap)
               else (x + widthsArray[index])
-        result.add(TextChar(c.toString(), x, x1))
+        val ch = c.toString()
+        val char = TextChar(ch, x, x1)
+        char.sentenceIndex = currentSentence
+        if (ch == "。" || ch == "！" || ch == "？" || ch == "…") {
+            currentSentence++
+        }
+        result.add(char)
         x = x1
     }
     return result
 }
 
 /**
- * 自然排版（整行作为一个 TextChar 片段）
+ * 自然排版（整行一个 TextChar，内含 sentenceIndex 分配）
  */
 private fun getCharsNormal(
     words: String,
@@ -153,7 +148,14 @@ private fun getCharsNormal(
     words.forEachIndexed { index, _ ->
         x += widthsArray[index]
     }
-    return listOf(TextChar(words, 0f, x))
+    val char = TextChar(words, 0f, x)
+    char.sentenceIndex = currentSentence
+    for (ch in words) {
+        if (ch == '。' || ch == '！' || ch == '？' || ch == '…') {
+            currentSentence++
+        }
+    }
+    return listOf(char)
 }
 
 fun String.containsEmoji(): Boolean {
