@@ -30,7 +30,7 @@ import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 
 @Composable
-fun ReaderContent(
+fun VerticalScrollReader(
     chapter: BookChapter?,
     modifier: Modifier = Modifier,
     onTap: () -> Unit = {},
