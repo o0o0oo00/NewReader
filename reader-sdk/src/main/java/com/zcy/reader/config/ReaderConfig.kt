@@ -11,6 +11,8 @@ enum class PageFlipAnimation {
     COVER
 }
 
+enum class LongPressAction { PARAGRAPH, SENTENCE }
+
 /**
  * 阅读器统一配置，聚合所有用户可调设置项
  */
@@ -27,6 +29,9 @@ data class ReaderConfig(
     // 阅读模式
     val readingMode: ReadingMode = ReadingMode.VERTICAL_SCROLL,
     val pageFlipAnimation: PageFlipAnimation = PageFlipAnimation.SLIDE,
+
+    // 长按操作
+    val longPressAction: LongPressAction = LongPressAction.PARAGRAPH,
 
     // 辅助
     val autoScrollSpeed: Int = 0,

@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zcy.reader.config.LongPressAction
 import com.zcy.reader.config.ReaderThemeType
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.config.fontSizeList
@@ -82,6 +83,14 @@ fun BoxScope.ReaderSettingsPanel() {
             currentMode = config.readingMode,
             onModeChange = { mode ->
                 viewModel.updateConfig(config.copy(readingMode = mode))
+            }
+        )
+
+        // ── 长按操作 ──
+        LongPressSection(
+            currentAction = config.longPressAction,
+            onActionChange = { action ->
+                viewModel.updateConfig(config.copy(longPressAction = action))
             }
         )
     }
@@ -268,6 +277,54 @@ private fun ReadingModeSection(
                             else MaterialTheme.colorScheme.surface
                         )
                         .clickable { onModeChange(mode) }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LongPressSection(
+    currentAction: LongPressAction,
+    onActionChange: (LongPressAction) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .padding(top = 24.dp)
+            .fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = "长按操作", style = MaterialTheme.typography.titleMedium)
+
+        Row(
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            listOf(
+                LongPressAction.PARAGRAPH to "段落",
+                LongPressAction.SENTENCE to "句子"
+            ).forEach { (action, label) ->
+                val isSelected = currentAction == action
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surface
+                        )
+                        .clickable { onActionChange(action) }
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {

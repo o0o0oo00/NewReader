@@ -19,8 +19,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.zcy.reader.config.LongPressAction
 import com.zcy.reader.engine.pxToDp
 import com.zcy.reader.model.TextLine
+import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 
 
@@ -35,6 +37,7 @@ fun PageWithGesture(
     val totalHeight = remember(textLines) {
         if (textLines.isNotEmpty()) textLines.last().bottom.pxToDp().dp else 0.dp
     }
+    val longPressAction = LocalReaderConfig.current.longPressAction
     val selectedLineIndex = remember { mutableStateOf<TextLine?>(null) }
 
     Box(modifier = modifier.height(totalHeight)) {
@@ -45,7 +48,7 @@ fun PageWithGesture(
                 .padding(12.dp, 0.dp, 0.dp, 0.dp)
                 .offset(0.dp, (-4).dp),
             onDraw = {
-                drawBgRect(selectedLineIndex.value, textLines)
+                drawBgRect(selectedLineIndex.value, textLines, longPressAction)
             }
         )
 
@@ -82,34 +85,58 @@ fun PageWithGesture(
 private fun DrawScope.drawBgRect(
     selectedLine: TextLine?,
     textLines: List<TextLine>,
+    longPressAction: LongPressAction,
 ) {
     selectedLine?.let { sel ->
-        val currentLines = textLines.filter { it.paragraphIndex == sel.paragraphIndex }
-        val first = currentLines.first()
         val bgColor = Color(0xFFd1ebe3)
 
-        if (currentLines.size > 1) {
-            drawRect(
-                color = bgColor,
-                topLeft = Offset(0f, first.top.toFloat()),
-                size = Size(first.end, first.lineHeight().toFloat())
-            )
+        when (longPressAction) {
+            LongPressAction.PARAGRAPH -> {
+                val currentLines = textLines.filter { it.paragraphIndex == sel.paragraphIndex }
+                if (currentLines.isEmpty()) return
+
+                val first = currentLines.first()
+                if (currentLines.size > 1) {
+                    drawRect(
+                        color = bgColor,
+                        topLeft = Offset(0f, first.top.toFloat()),
+                        size = Size(first.end, first.lineHeight().toFloat())
+                    )
+                }
+                if (currentLines.size > 2) {
+                    val second = currentLines[1]
+                    val lastSecond = currentLines[currentLines.size - 2]
+                    drawRect(
+                        color = bgColor,
+                        topLeft = Offset(0f, second.top.toFloat()),
+                        size = Size(second.end, (lastSecond.bottom - second.top).toFloat())
+                    )
+                }
+                val last = currentLines.last()
+                drawRect(
+                    color = bgColor,
+                    topLeft = Offset(0f, last.top.toFloat()),
+                    size = Size(last.end, last.lineHeight().toFloat())
+                )
+            }
+
+            LongPressAction.SENTENCE -> {
+                val targetSentence = sel.chars.firstOrNull()?.sentenceIndex ?: return
+                for (line in textLines) {
+                    // 找到该行中属于目标句子的字符
+                    val sentenceChars = line.chars.filter { it.sentenceIndex == targetSentence }
+                    if (sentenceChars.isEmpty()) continue
+
+                    val startX = sentenceChars.first().start
+                    val endX = sentenceChars.last().end
+                    drawRect(
+                        color = bgColor,
+                        topLeft = Offset(startX, line.top.toFloat()),
+                        size = Size(endX - startX, line.lineHeight().toFloat())
+                    )
+                }
+            }
         }
-        if (currentLines.size > 2) {
-            val second = currentLines[1]
-            val lastSecond = currentLines[currentLines.size - 2]
-            drawRect(
-                color = bgColor,
-                topLeft = Offset(0f, second.top.toFloat()),
-                size = Size(second.end, (lastSecond.bottom - second.top).toFloat())
-            )
-        }
-        val last = currentLines.last()
-        drawRect(
-            color = bgColor,
-            topLeft = Offset(0f, last.top.toFloat()),
-            size = Size(last.end, last.lineHeight().toFloat())
-        )
     }
 }
 
