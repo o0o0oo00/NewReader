@@ -40,6 +40,7 @@ data class TextChar(
     val end: Float
 ) : Serializable {
     var tag: Any? = null
+    var sentenceIndex: Int = 0
 
     fun contains(x: Float): Boolean {
         return x in (start..end)

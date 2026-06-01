@@ -84,6 +84,20 @@ fun createTextLines(
             lineTop += paragraphSpacing
         }
     }
+
+    // 逐字扫描，按句子结束标记（。！？…）给每个 TextChar 分配自增 sentenceIndex
+    var currentSentence = 0
+    for (line in result) {
+        for (char in line.chars) {
+            char.sentenceIndex = currentSentence
+            for (ch in char.char) {
+                if (ch == '。' || ch == '！' || ch == '？' || ch == '…') {
+                    currentSentence++
+                }
+            }
+        }
+    }
+
     return result
 }
 
