@@ -5,27 +5,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.splitChapter
-import com.zcy.reader.model.BookChapter
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 
 @Composable
 fun VerticalScrollReader(
-    chapter: BookChapter?,
+    content: String?,
     modifier: Modifier = Modifier,
     onTap: () -> Unit = {},
     ) {
     val readerConfig = LocalReaderConfig.current
     val paint = LocalReaderPaint.current
     val textConfig = readerConfig.textConfig
-    val textLines = remember(chapter, readerConfig) {
-        chapter?.let {
+    val textLines = remember(content, readerConfig) {
+        if (content != null) {
             createTextLines(
-                it.content.splitChapter(),
+                content.splitChapter(),
                 textConfig,
                 paint
             )
-        } ?: emptyList()
+        } else emptyList()
     }
 
     PageWithGesture(textLines = textLines)

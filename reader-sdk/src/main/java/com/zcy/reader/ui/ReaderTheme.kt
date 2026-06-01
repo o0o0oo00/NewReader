@@ -56,7 +56,7 @@ val YellowReadingColorScheme by lazy {
 val LocalColorScheme = compositionLocalOf { LightReadingColorScheme }
 
 @Composable
-internal fun NewReaderTheme(
+fun NewReaderTheme(
     readerConfig: ReaderConfig,
     content: @Composable () -> Unit
 ) {

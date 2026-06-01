@@ -1,6 +1,5 @@
 package com.zcy.newreader.ui
 
-import com.zcy.reader.model.BookBean
 import com.zcy.reader.model.BookChapter
 
 sealed class UiItem {
@@ -14,7 +13,7 @@ sealed class UiItem {
     object RecommendationHeader : UiItem()
 
     // 推荐内容项
-    data class RecommendationItem(val bookBean: BookBean) : UiItem()
+    data class RecommendationItem(val bookBean: String) : UiItem()
 
     // 通用加载占位符 (用于内容还没回来时的坑位)
     object ContentLoadingPlaceholder : UiItem()
