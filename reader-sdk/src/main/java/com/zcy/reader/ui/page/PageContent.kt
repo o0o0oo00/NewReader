@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +44,6 @@ fun PageWithGesture(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp, 0.dp, 0.dp, 0.dp)
                 .offset(0.dp, (-4).dp),
             onDraw = {
                 drawBgRect(selectedLineIndex.value, textLines, longPressAction)
@@ -95,29 +93,15 @@ private fun DrawScope.drawBgRect(
                 val currentLines = textLines.filter { it.paragraphIndex == sel.paragraphIndex }
                 if (currentLines.isEmpty()) return
 
-                val first = currentLines.first()
-                if (currentLines.size > 1) {
+                currentLines.forEachIndexed { i, line ->
+                    // 首行从第一个字的 start 开始（处理缩进），其余行从 0 开始
+                    val startX = line.chars.firstOrNull()?.start ?: 0f
                     drawRect(
                         color = bgColor,
-                        topLeft = Offset(0f, first.top.toFloat()),
-                        size = Size(first.end, first.lineHeight().toFloat())
+                        topLeft = Offset(startX, line.top.toFloat()),
+                        size = Size(line.end - startX, line.lineHeight().toFloat())
                     )
                 }
-                if (currentLines.size > 2) {
-                    val second = currentLines[1]
-                    val lastSecond = currentLines[currentLines.size - 2]
-                    drawRect(
-                        color = bgColor,
-                        topLeft = Offset(0f, second.top.toFloat()),
-                        size = Size(second.end, (lastSecond.bottom - second.top).toFloat())
-                    )
-                }
-                val last = currentLines.last()
-                drawRect(
-                    color = bgColor,
-                    topLeft = Offset(0f, last.top.toFloat()),
-                    size = Size(last.end, last.lineHeight().toFloat())
-                )
             }
 
             LongPressAction.SENTENCE -> {

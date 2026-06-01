@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.dpToPx
+import com.zcy.reader.engine.splitChapter
 import com.zcy.reader.model.BookChapter
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
@@ -33,7 +34,7 @@ fun HorizontalPageReader(
     val allLines = remember(chapter, textConfig) {
         chapter?.let {
             createTextLines(
-                it.content.split("\n").map { line -> line.trim() },
+                it.content.splitChapter(),
                 textConfig,
                 textPaint
             )

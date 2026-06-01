@@ -63,7 +63,7 @@ fun createTextLines(
                 val isLastLine = lineIndex == lineCount - 1
                 val pcc = if (isLastLine) ParagraphCommentCount.newInstance() else null
                 val chars = textChars(
-                    isLastLine, words, visibleWidth, textPaint
+                    isLastLine, words, visibleWidth, textPaint, padding
                 )
 
                 val textLine = TextLine(
@@ -95,12 +95,13 @@ private fun textChars(
     words: String,
     visibleWidth: Float,
     textPaint: TextPaint,
+    padding: Float,
 ): List<TextChar> {
     val hasEmoji = words.containsEmoji()
     return if (isLastLine || hasEmoji) {
-        getCharsNormal(words, textPaint)
+        getCharsNormal(words, textPaint, padding)
     } else {
-        getCharsJustified(words, visibleWidth, textPaint)
+        getCharsJustified(words, visibleWidth, textPaint, padding)
     }
 }
 
@@ -110,7 +111,8 @@ private fun textChars(
 private fun getCharsJustified(
     words: String,
     visibleWidth: Float,
-    textPaint: TextPaint
+    textPaint: TextPaint,
+    padding: Float,
 ): List<TextChar> {
     val result = mutableListOf<TextChar>()
     val widthsArray = FloatArray(words.length)
@@ -118,8 +120,8 @@ private fun getCharsJustified(
     val desiredWidth = widthsArray.sum()
     val residualWidth: Float = visibleWidth - desiredWidth
     val gap: Float = residualWidth / words.length
-    var x = 0f
-    var x1 = 0f
+    var x = padding
+    var x1 = padding
     words.forEachIndexed { index, c ->
         x1 = if (index != words.lastIndex) (x + widthsArray[index] + gap)
               else (x + widthsArray[index])
@@ -140,7 +142,8 @@ private fun getCharsJustified(
  */
 private fun getCharsNormal(
     words: String,
-    textPaint: TextPaint
+    textPaint: TextPaint,
+    padding: Float,
 ): List<TextChar> {
     val widthsArray = FloatArray(words.length)
     textPaint.getTextWidths(words, widthsArray)
@@ -148,7 +151,7 @@ private fun getCharsNormal(
     words.forEachIndexed { index, _ ->
         x += widthsArray[index]
     }
-    val char = TextChar(words, 0f, x)
+    val char = TextChar(words, padding, x + padding)
     char.sentenceIndex = currentSentence
     for (ch in words) {
         if (ch == '。' || ch == '！' || ch == '？' || ch == '…') {
