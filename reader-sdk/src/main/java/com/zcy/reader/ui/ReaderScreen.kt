@@ -2,6 +2,7 @@ package com.zcy.reader.ui
 
 import android.text.TextPaint
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,16 +17,16 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.ReadingMode
+import com.zcy.reader.engine.PageInfo
 import com.zcy.reader.engine.PageSplitEngine
-import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.dpToPx
-import com.zcy.reader.engine.splitChapter
 import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.model.ChapterMeta
 import com.zcy.reader.model.TextLine
@@ -50,7 +51,7 @@ fun ReaderScreen(
 
     NewReaderTheme(viewModel.config) {
         Box(modifier = modifier) {
-            ReaderContent(chapters, chapterLoader)
+            ReaderContent(chapters)
 
             if (viewModel.settingState()) {
                 ReaderSettingsPanel()
@@ -64,14 +65,13 @@ fun ReaderScreen(
 @Composable
 private fun ReaderContent(
     chapters: List<ChapterMeta>,
-    chapterLoader: ChapterContentLoader,
 ) {
     val config = LocalReaderConfig.current
 
     if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
-        VerticalChapterReader(chapters, chapterLoader)
+        VerticalChapterReader(chapters)
     } else {
-        MergedPageReader(chapters, chapterLoader)
+        MergedPageReader(chapters)
     }
 }
 
@@ -82,7 +82,6 @@ private fun ReaderContent(
 @Composable
 private fun VerticalChapterReader(
     chapters: List<ChapterMeta>,
-    chapterLoader: ChapterContentLoader,
 ) {
     val viewModel: ReaderViewModel = viewModel()
     val config = LocalReaderConfig.current
@@ -126,7 +125,6 @@ private fun ChapterContent(
 @Composable
 private fun MergedPageReader(
     chapters: List<ChapterMeta>,
-    chapterLoader: ChapterContentLoader,
 ) {
     val config = LocalReaderConfig.current
     val textPaint = LocalReaderPaint.current
@@ -134,22 +132,18 @@ private fun MergedPageReader(
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val screenHeightPx = screenHeightDp.dpToPx()
 
-    val contentCache = remember { mutableMapOf<Int, String>() }
-    val allPages = remember { mutableStateListOf<com.zcy.reader.engine.PageInfo>() }
+    val viewModel: ReaderViewModel = viewModel()
+    val allPages = remember { mutableStateListOf<PageInfo>() }
     val loadedUpTo = remember { mutableIntStateOf(-1) }
     val chapterToLoad = remember { mutableIntStateOf(0) }
 
-    // 加载指定章节 → 排版 → 分页 → 追加到 allPages
+    // 加载指定章节 → 从 ViewModel 取排版 → 分页 → 追加到 allPages
     LaunchedEffect(chapterToLoad.intValue) {
         val idx = chapterToLoad.intValue
         if (idx < 0 || idx >= chapters.size) return@LaunchedEffect
-        if (contentCache.containsKey(idx)) return@LaunchedEffect
 
         try {
-            val meta = chapters[idx]
-            val content = chapterLoader.load(meta.id)
-            contentCache[idx] = content
-            val lines = createTextLines(content.splitChapter(), textConfig, textPaint)
+            val lines = viewModel.getOrLoadTextLines(idx, textConfig, textPaint)
             val pages = PageSplitEngine.splitToPages(lines, screenHeightPx, 40, 40)
             allPages.addAll(pages)
             loadedUpTo.intValue = idx
@@ -176,6 +170,11 @@ private fun MergedPageReader(
             .height(screenHeightDp.dp),
     ) { page ->
         val pageInfo = allPages.getOrNull(page) ?: return@HorizontalPager
-        PageWithGesture(textLines = pageInfo.lines)
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopStart
+        ) {
+            PageWithGesture(textLines = pageInfo.lines)
+        }
     }
 }
