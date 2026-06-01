@@ -2,7 +2,6 @@ package com.zcy.reader.ui
 
 import android.text.TextPaint
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,17 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.zcy.reader.config.ReaderConfig
+import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.engine.splitChapter
-import com.zcy.reader.model.BookChapter
 import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.model.ChapterMeta
 import com.zcy.reader.model.TextLine
-import com.zcy.reader.model.toMeta
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 import com.zcy.reader.state.ReaderViewModel
@@ -46,6 +43,10 @@ fun ReaderScreen(
     modifier: Modifier = Modifier,
 ) {
     val viewModel: ReaderViewModel = viewModel()
+
+    LaunchedEffect(chapters, chapterLoader) {
+        viewModel.initChapters(chapters, chapterLoader)
+    }
 
     NewReaderTheme(viewModel.config) {
         Box(modifier = modifier) {
@@ -83,19 +84,18 @@ private fun VerticalChapterReader(
     chapters: List<ChapterMeta>,
     chapterLoader: ChapterContentLoader,
 ) {
+    val viewModel: ReaderViewModel = viewModel()
     val config = LocalReaderConfig.current
     val paint = LocalReaderPaint.current
-    val contentCache = remember { mutableMapOf<Int, List<TextLine>>() }
+    val textConfig = config.textConfig
 
     LazyColumn {
         itemsIndexed(chapters) { index, chapter ->
-            // item key = chapter.id，避免位置变化导致重新加载
             ChapterContent(
                 key = chapter.id,
-                index = index,
-                chapterLoader = chapterLoader,
-                contentCache = contentCache,
-                config = config,
+                chapterIndex = index,
+                viewModel = viewModel,
+                textConfig = textConfig,
                 paint = paint,
             )
         }
@@ -105,26 +105,18 @@ private fun VerticalChapterReader(
 @Composable
 private fun ChapterContent(
     key: String,
-    index: Int,
-    chapterLoader: ChapterContentLoader,
-    contentCache: MutableMap<Int, List<TextLine>>,
-    config: ReaderConfig,
+    chapterIndex: Int,
+    viewModel: ReaderViewModel,
+    textConfig: ReaderTextConfig,
     paint: TextPaint,
 ) {
-    var content by remember(key) { mutableStateOf<List<TextLine>>(listOf()) }
-    LaunchedEffect(key) {
-        val lines = contentCache[index]
-        lines?.let { content = it; return@LaunchedEffect }
-        println("key:$key, index:$index, lines:$lines")
-        try {
-            val text = chapterLoader.load(key)
-            val createTextLines = createTextLines(text.splitChapter(), config.textConfig, paint)
-            contentCache[index] = createTextLines
-            content = createTextLines
-        } catch (_: Exception) { }
+    var textLines by remember(key, textConfig) { mutableStateOf<List<TextLine>?>(null) }
+
+    LaunchedEffect(key, textConfig) {
+        textLines = viewModel.getOrLoadTextLines(chapterIndex, textConfig, paint)
     }
 
-    PageWithGesture(textLines = content)
+    textLines?.let { PageWithGesture(textLines = it) }
 }
 
 // ════════════════════════════════════════════
@@ -185,28 +177,5 @@ private fun MergedPageReader(
     ) { page ->
         val pageInfo = allPages.getOrNull(page) ?: return@HorizontalPager
         PageWithGesture(textLines = pageInfo.lines)
-    }
-}
-
-// ════════════════════════════════════════════
-// 兼容旧版入口
-// ════════════════════════════════════════════
-
-@Composable
-fun NewReader(chapter: BookChapter) {
-    val viewModel: ReaderViewModel = viewModel()
-    val meta = listOf(chapter.toMeta())
-    val loader = object : ChapterContentLoader {
-        override suspend fun load(chapterId: String): String = chapter.content
-    }
-
-    NewReaderTheme(viewModel.config) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            ReaderContent(meta, loader)
-
-            if (viewModel.settingState()) {
-                ReaderSettingsPanel()
-            }
-        }
     }
 }
