@@ -8,6 +8,8 @@ import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.model.BookChapter
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.ReaderViewModel
+import com.zcy.reader.ui.page.HorizontalPageReader
+import com.zcy.reader.ui.page.VerticalScrollReader
 
 @Composable
 fun NewReader(chapter: BookChapter) {

@@ -1,8 +1,5 @@
-package com.zcy.reader.ui
+package com.zcy.reader.ui.page
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.pager.HorizontalPager
@@ -19,7 +16,6 @@ import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.model.BookChapter
-import com.zcy.reader.model.TextLine
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 
@@ -28,6 +24,7 @@ import com.zcy.reader.state.LocalReaderPaint
 fun HorizontalPageReader(
     modifier: Modifier = Modifier,
     chapter: BookChapter?,
+    onTap: () -> Unit = {},
 ) {
     var showSettings by remember { mutableStateOf(false) }
     val current = LocalReaderConfig.current
@@ -42,7 +39,8 @@ fun HorizontalPageReader(
             )
         } ?: emptyList()
     }
-    val screenHeightPx = LocalConfiguration.current.screenHeightDp.dpToPx()
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val screenHeightPx = screenHeightDp.dpToPx()
 
     val pageInfos = remember(allLines) {
         PageSplitEngine.splitToPages(
@@ -58,28 +56,9 @@ fun HorizontalPageReader(
         state = pagerState,
         modifier = Modifier
             .fillMaxWidth()
-            .height(screenHeightPx.dp),
+            .height(screenHeightDp.dp),
     ) { page ->
         val pageInfo = pageInfos.getOrNull(page) ?: return@HorizontalPager
-        PageContent(
-            lines = pageInfo.lines,
-            onTap = { showSettings = !showSettings },
-        )
-    }
-}
-
-@Composable
-private fun PageContent(
-    lines: List<TextLine>,
-    onTap: () -> Unit,
-) {
-    val paint = LocalReaderPaint.current
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        lines.forEach { line ->
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawSingleTextLine(line, paint)
-            }
-        }
+        PageWithGesture(textLines = pageInfo.lines)
     }
 }

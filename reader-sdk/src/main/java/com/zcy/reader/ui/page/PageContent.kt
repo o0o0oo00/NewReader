@@ -1,6 +1,5 @@
-package com.zcy.reader.ui
+package com.zcy.reader.ui.page
 
-import android.text.TextPaint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -19,44 +18,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.pxToDp
-import com.zcy.reader.engine.splitChapter
-import com.zcy.reader.model.BookChapter
 import com.zcy.reader.model.TextLine
-import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 
+
 @Composable
-fun VerticalScrollReader(
-    chapter: BookChapter?,
+fun PageWithGesture(
     modifier: Modifier = Modifier,
+    textLines: List<TextLine>,
     onTap: () -> Unit = {},
     onDoubleTap: () -> Unit = {},
     onLongPressLine: ((TextLine) -> Unit)? = null,
 ) {
-    val readerConfig = LocalReaderConfig.current
-    val paint = LocalReaderPaint.current
-    val textConfig = readerConfig.textConfig
-    val textLines = remember(chapter, readerConfig) {
-        chapter?.let {
-            createTextLines(
-                it.content.splitChapter(),
-                textConfig,
-                paint
-            )
-        } ?: emptyList()
-    }
     val totalHeight = remember(textLines) {
         if (textLines.isNotEmpty()) textLines.last().bottom.pxToDp().dp else 0.dp
     }
-
-    val context = LocalContext.current
     val selectedLineIndex = remember { mutableStateOf<TextLine?>(null) }
-    val colorScheme = LocalColorScheme.current
-
 
     Box(modifier = modifier.height(totalHeight)) {
         // 选中背景层
@@ -79,7 +58,7 @@ fun VerticalScrollReader(
                         onPress = {
                             selectedLineIndex.value = null
                         },
-                        onDoubleTap = { onDoubleTap() },
+                        onDoubleTap = { onDoubleTap.invoke() },
                         onLongPress = {
                             val hitLine = textLines.find { line ->
                                 line.containsY(it.y.toInt())
@@ -89,18 +68,13 @@ fun VerticalScrollReader(
                                 onLongPressLine?.invoke(hitLine)
                             }
                         },
-                        onTap = { onTap() }
+                        onTap = {
+                            onTap.invoke()
+                        }
                     )
                 }
         ) {
-            textLines.forEach { line ->
-                Canvas(
-                    modifier = Modifier.fillMaxSize(),
-                    onDraw = {
-                        drawSingleTextLine(line, paint)
-                    }
-                )
-            }
+            PageContent(textLines = textLines)
         }
     }
 }
@@ -139,13 +113,19 @@ private fun DrawScope.drawBgRect(
     }
 }
 
-fun DrawScope.drawSingleTextLine(
-    line: TextLine,
-    paint: TextPaint,
+
+@Composable
+private fun PageContent(
+    textLines: List<TextLine>,
 ) {
-    line.chars.forEach { char ->
-        drawContext.canvas.nativeCanvas.apply {
-            drawText(char.char, char.start, line.baseLine, paint)
+    val paint = LocalReaderPaint.current
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        for (line in textLines) {
+            line.chars.forEach { char ->
+                drawContext.canvas.nativeCanvas.apply {
+                    drawText(char.char, char.start, line.baseLine, paint)
+                }
+            }
         }
     }
 }
