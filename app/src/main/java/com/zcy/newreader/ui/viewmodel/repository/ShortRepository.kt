@@ -5,6 +5,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
+import com.zcy.newreader.data.BookChapter
 import com.zcy.reader.model.BookBean
 import kotlinx.coroutines.flow.Flow
 
@@ -15,7 +16,7 @@ class FeedApi() {
 class ShortRepository {
     // --- 主要内容：保持原样 (一次性加载) ---
     private val api: ShortApi = ShortApi()
-    suspend fun getContents(chapterId: String): BookBean {
+    suspend fun getContents(chapterId: String): BookChapter {
         return api.getContents(chapterId)
     }
 

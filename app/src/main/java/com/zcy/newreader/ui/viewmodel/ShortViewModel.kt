@@ -2,52 +2,34 @@ package com.zcy.newreader.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.viewmodel.repository.ShortRepository
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class ShortViewModel(val repository: ShortRepository = ShortRepository()) : ViewModel() {
 
-    // --- 1. 主要内容 (保持简单 StateFlow) ---
-    private val _contentState =
-        MutableStateFlow<ShortLoadState<UiItem.ContentItem>>(ShortLoadState.Loading)
-    val contentState: StateFlow<ShortLoadState<UiItem.ContentItem>> = _contentState.asStateFlow()
-
-    private val _campaignsState =
-        MutableStateFlow<ShortLoadState<List<UiItem.CampaignsItem>>>(ShortLoadState.Idle)
-    val campaignsState: StateFlow<ShortLoadState<List<UiItem.CampaignsItem>>> =
-        _campaignsState.asStateFlow()
-
+//    // --- 1. 主要内容 (保持简单 StateFlow) ---
+//    private val _contentState =
+//        MutableStateFlow<ShortLoadState<UiItem.ContentItem>>(ShortLoadState.Loading)
+//
 
     init {
         loadContent()
     }
 
     private fun loadContent() {
-        viewModelScope.launch {
-            _contentState.value = ShortLoadState.Loading
-            try {
-                loadCampaigns()
-            } catch (e: Exception) {
-                _contentState.value = ShortLoadState.Error(e.message ?: "Error")
-            }
-        }
+//        viewModelScope.launch {
+//            _contentState.value = ShortLoadState.Loading
+//            try {
+//                loadCampaigns()
+//            } catch (e: Exception) {
+//                _contentState.value = ShortLoadState.Error(e.message ?: "Error")
+//            }
+//        }
     }
 
     private fun loadCampaigns() {
         viewModelScope.launch {
-            _campaignsState.value = ShortLoadState.Loading
-            try {
-                val campaigns = repository.getCampaigns().map {
-                    UiItem.CampaignsItem(it)
-                }
-                _campaignsState.value = ShortLoadState.Success(campaigns)
-            } catch (e: Exception) {
-                _campaignsState.value = ShortLoadState.Error(e.message ?: "Error")
-            }
+
         }
     }
 }

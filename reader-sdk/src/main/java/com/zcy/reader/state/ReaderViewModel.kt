@@ -10,8 +10,8 @@ import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.splitChapter
+import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
-import com.zcy.reader.model.ChapterMeta
 import com.zcy.reader.model.TextLine
 
 /**
@@ -47,7 +47,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     // ── 章节管理 ──
 
-    private var chapters: List<ChapterMeta> = emptyList()
+    private var chapters: List<Chapter> = emptyList()
     private var contentLoader: ChapterContentLoader? = null
 
     /** 文本 LRU 缓存：章节 id → 正文 */
@@ -62,11 +62,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             size > MAX_CACHE
     }
 
-    /** 加载状态 */
-    var isLoading by mutableStateOf(false)
-        private set
-
-    fun initChapters(metaList: List<ChapterMeta>, loader: ChapterContentLoader) {
+    fun initChapters(metaList: List<Chapter>, loader: ChapterContentLoader) {
         chapters = metaList
         contentLoader = loader
     }
@@ -86,21 +82,29 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
         // 排版缓存命中
         val cid = chapter.id
-        textLineCache[cid]?.let {
+        val textLines = textLineCache[cid]
+        if (textLines != null) {
             println("排版缓存命中：$cid")
-            return it
+            return textLines
+        }else {
+            println("排版缓存未命中：$cid")
         }
 
         // 文本缓存命中
-        val text = contentCache[cid] ?: run {
-            val loaded = contentLoader?.load(cid) ?: ""
-            contentCache[cid] = loaded
+        var content = contentCache[cid]
+
+        if (content == null) {
+            val loaded = contentLoader?.load(cid)
+            val c = loaded?.content ?: ""
+            contentCache[cid] = c
+            content = c
             println("文本缓存未命中：$cid")
-            loaded
+        } else {
+            println("文本缓存命中：$cid")
         }
 
         // 排版
-        val lines = createTextLines(text.splitChapter(), textConfig, paint)
+        val lines = createTextLines(content.splitChapter(), textConfig, paint)
         textLineCache[cid] = lines
         return lines
     }

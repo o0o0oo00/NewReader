@@ -1,11 +1,11 @@
 package com.zcy.newreader.ui
 
-import com.zcy.reader.model.BookChapter
+import com.zcy.reader.model.Chapter
 
 sealed class UiItem {
     data class Title(val title: String) : UiItem()
     data class Label(val title: String) : UiItem()
-    data class ContentItem(val chapter: BookChapter) : UiItem()
+    data class ContentItem(val chapter: Chapter) : UiItem()
     data class CampaignsItem(val string: String) : UiItem()
     data class ImageItem(val imageUrl: String, val caption: String) : UiItem()
 

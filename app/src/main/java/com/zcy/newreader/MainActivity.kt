@@ -19,7 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import com.zcy.newreader.data.AppChapterLoader
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
-import com.zcy.reader.model.ChapterMeta
+import com.zcy.reader.model.Chapter
 import com.zcy.reader.state.ReaderViewModel
 import com.zcy.reader.ui.ReaderScreen
 
@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val chapterLoader = AppChapterLoader(shortViewModel.repository)
-        val chapters = (1..10).map { ChapterMeta(id = "origin$it", title = "滕王阁序第${it}章", index = it) }
+        val chapters = (1..10).map { Chapter(id = "origin$it", title = "滕王阁序第${it}章", index = it) }
 
         setContent {
             Scaffold(

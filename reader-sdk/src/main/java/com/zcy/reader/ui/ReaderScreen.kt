@@ -1,6 +1,7 @@
 package com.zcy.reader.ui
 
 import android.text.TextPaint
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,26 +23,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.getSystemService
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.engine.PageInfo
 import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.dpToPx
+import com.zcy.reader.engine.screenHeight
+import com.zcy.reader.engine.screenPair
+import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
-import com.zcy.reader.model.ChapterMeta
 import com.zcy.reader.model.TextLine
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 import com.zcy.reader.state.ReaderViewModel
 import com.zcy.reader.ui.page.PageWithGesture
+import kotlinx.coroutines.isActive
 
 // ── 主入口 ──
 
 @Composable
 fun ReaderScreen(
-    chapters: List<ChapterMeta>,
+    chapters: List<Chapter>,
     chapterLoader: ChapterContentLoader,
     modifier: Modifier = Modifier,
 ) {
@@ -66,7 +72,7 @@ fun ReaderScreen(
 
 @Composable
 private fun ReaderContent(
-    chapters: List<ChapterMeta>,
+    chapters: List<Chapter>,
 ) {
     val config = LocalReaderConfig.current
 
@@ -83,15 +89,17 @@ private fun ReaderContent(
 
 @Composable
 private fun VerticalChapterReader(
-    chapters: List<ChapterMeta>,
+    chapters: List<Chapter>,
 ) {
     val viewModel: ReaderViewModel = viewModel()
     val config = LocalReaderConfig.current
     val paint = LocalReaderPaint.current
     val textConfig = config.textConfig
-
     LazyColumn {
-        itemsIndexed(chapters) { index, chapter ->
+        itemsIndexed(
+            items = chapters,
+            key = { _, chapter -> chapter.id }
+        ) { index, chapter ->
             ChapterContent(
                 key = chapter.id,
                 title = chapter.title,
@@ -120,8 +128,11 @@ private fun ChapterContent(
     if (textLines != null) {
         PageWithGesture(textLines = textLines!!)
     } else {
-        val screenHeightDp = LocalConfiguration.current.screenHeightDp
-        // 占位一整屏，显示章节标题
+        val current = LocalConfiguration.current
+        val screenHeightDp = current.screenHeightDp + 120
+        // 占位稍超一屏，避免第 2 章也被拉进视口
+        val windowManager  = LocalContext.current.getSystemService<WindowManager>()
+        println("screenHeightDp=$screenHeightDp ${current.densityDpi} screenPair:${windowManager?.screenPair} screenHeight:$screenHeight")
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -142,7 +153,7 @@ private fun ChapterContent(
 
 @Composable
 private fun MergedPageReader(
-    chapters: List<ChapterMeta>,
+    chapters: List<Chapter>,
 ) {
     val config = LocalReaderConfig.current
     val textPaint = LocalReaderPaint.current
@@ -160,13 +171,23 @@ private fun MergedPageReader(
         val idx = chapterToLoad.intValue
         if (idx < 0 || idx >= chapters.size) return@LaunchedEffect
 
+        println("▶ 横滑加载 idx=$idx")
         try {
             val chapterId = chapters[idx].id
             val lines = viewModel.getOrLoadTextLines(chapterId, textConfig, textPaint)
             val pages = PageSplitEngine.splitToPages(lines, screenHeightPx, 40, 40)
             allPages.addAll(pages)
             loadedUpTo.intValue = idx
-        } catch (_: Exception) { }
+            println("✓ 横滑完成 idx=$idx pages=${pages.size}")
+        } catch (e: Exception) {
+            println("✕ 横滑异常 idx=$idx: ${e.message}")
+        } finally {
+            if (!isActive) {
+                println("✕ 横滑取消 idx=$idx")
+            } else {
+                println("✕ 横滑结束 idx=$idx")
+            }
+        }
     }
 
     // 初始加载第 0 章

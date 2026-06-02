@@ -2,13 +2,24 @@ package com.zcy.reader.model
 
 import java.io.Serializable
 
+/** 段评信息 */
+data class ParagraphComment(
+    val myCount: Int = 0,
+    val totalCount: Int = 0,
+    val authorCommented: Boolean = false,
+)
+
 /**
- * 章节元数据（轻量，不含正文）
+ * 章节信息（轻量，不含正文）
  */
-data class ChapterMeta(
+data class Chapter(
     val id: String,
     val title: String,
-    val index: Int,
+    val index: Int = 0,
+    val content: String = "",
+    val paragraphCommentInfo: ParagraphComment = ParagraphComment(),
+    // 句评：标记有评论的句子 sentenceIndex 集合（用于绘制波浪线）
+    val commentedSentenceIndices: Set<Int> = emptySet(),
 )
 
 /**
@@ -17,16 +28,7 @@ data class ChapterMeta(
  */
 interface ChapterContentLoader {
     /** 加载指定章节的正文文本 */
-    suspend fun load(chapterId: String): String
+    suspend fun load(chapterId: String): Chapter
 }
 
-// ── 兼容旧版 ──
-
-data class BookChapter(val cid: String, val title: String, val content: String) : Serializable
 data class BookBean(val id: String, val title: String, val content: String) : Serializable
-
-fun BookChapter.toMeta(): ChapterMeta = ChapterMeta(
-    id = cid,
-    title = title,
-    index = 0,
-)

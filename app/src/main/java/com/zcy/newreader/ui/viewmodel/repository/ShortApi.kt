@@ -1,5 +1,6 @@
 package com.zcy.newreader.ui.viewmodel.repository
 
+import com.zcy.newreader.data.BookChapter
 import com.zcy.reader.model.BookBean
 import kotlinx.coroutines.delay
 
@@ -15,10 +16,10 @@ class ShortApi {
             "画栋朝飞南浦云，珠帘暮卷西山雨。\n" +
             "闲云潭影日悠悠，物换星移几度秋。\n" +
             "阁中帝子今何在？槛外长江空自流。"
-    suspend fun getContents(chapterId: String): BookBean {
+    suspend fun getContents(chapterId: String): BookChapter {
         println("请求 getContents $chapterId")
         delay(1000)
-        return BookBean(chapterId, "标题$chapterId", "$string")
+        return BookChapter(chapterId, "标题$chapterId", "$string")
     }
 
     suspend fun getCampaigns(): List<String> {
