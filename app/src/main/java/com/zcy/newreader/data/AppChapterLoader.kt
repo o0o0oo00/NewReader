@@ -9,7 +9,7 @@ import com.zcy.reader.model.ChapterContentLoader
  */
 class AppChapterLoader(private val repository: ShortRepository) : ChapterContentLoader {
     override suspend fun load(chapterId: String): String {
-        val bean = repository.getContents()
+        val bean = repository.getContents(chapterId)
         return bean.content
     }
 }

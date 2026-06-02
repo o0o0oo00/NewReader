@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,7 +94,7 @@ private fun VerticalChapterReader(
         itemsIndexed(chapters) { index, chapter ->
             ChapterContent(
                 key = chapter.id,
-                chapterIndex = index,
+                title = chapter.title,
                 viewModel = viewModel,
                 textConfig = textConfig,
                 paint = paint,
@@ -104,18 +106,34 @@ private fun VerticalChapterReader(
 @Composable
 private fun ChapterContent(
     key: String,
-    chapterIndex: Int,
+    title: String,
     viewModel: ReaderViewModel,
     textConfig: ReaderTextConfig,
     paint: TextPaint,
 ) {
-    var textLines by remember(key, textConfig) { mutableStateOf<List<TextLine>?>(null) }
+    var textLines by remember { mutableStateOf<List<TextLine>?>(null) }
 
     LaunchedEffect(key, textConfig) {
-        textLines = viewModel.getOrLoadTextLines(chapterIndex, textConfig, paint)
+        textLines = viewModel.getOrLoadTextLines(key, textConfig, paint)
     }
 
-    textLines?.let { PageWithGesture(textLines = it) }
+    if (textLines != null) {
+        PageWithGesture(textLines = textLines!!)
+    } else {
+        val screenHeightDp = LocalConfiguration.current.screenHeightDp
+        // 占位一整屏，显示章节标题
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(screenHeightDp.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineLarge,
+            )
+        }
+    }
 }
 
 // ════════════════════════════════════════════
@@ -143,7 +161,8 @@ private fun MergedPageReader(
         if (idx < 0 || idx >= chapters.size) return@LaunchedEffect
 
         try {
-            val lines = viewModel.getOrLoadTextLines(idx, textConfig, textPaint)
+            val chapterId = chapters[idx].id
+            val lines = viewModel.getOrLoadTextLines(chapterId, textConfig, textPaint)
             val pages = PageSplitEngine.splitToPages(lines, screenHeightPx, 40, 40)
             allPages.addAll(pages)
             loadedUpTo.intValue = idx

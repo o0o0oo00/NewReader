@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zcy.newreader.ui.UiItem
 import com.zcy.newreader.ui.viewmodel.repository.ShortRepository
-import com.zcy.reader.model.BookChapter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,9 +30,6 @@ class ShortViewModel(val repository: ShortRepository = ShortRepository()) : View
         viewModelScope.launch {
             _contentState.value = ShortLoadState.Loading
             try {
-                val bean = repository.getContents()
-                val chapter = BookChapter(bean.id, bean.title, bean.content)
-                _contentState.value = ShortLoadState.Success(UiItem.ContentItem(chapter))
                 loadCampaigns()
             } catch (e: Exception) {
                 _contentState.value = ShortLoadState.Error(e.message ?: "Error")

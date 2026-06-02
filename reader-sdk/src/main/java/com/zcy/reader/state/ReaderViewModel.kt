@@ -21,6 +21,11 @@ import com.zcy.reader.model.TextLine
  */
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
 
+    companion object {
+        /** 最多缓存最近 10 章的排版结果 */
+        private const val MAX_CACHE = 10
+    }
+
     // ── 设置 ──
 
     var config: ReaderConfig by mutableStateOf(ReaderConfig())
@@ -34,7 +39,10 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     // ── 弹窗 ──
 
     private var isShowSettings by mutableStateOf(false)
-    fun toggleSettings() { isShowSettings = !isShowSettings }
+    fun toggleSettings() {
+        isShowSettings = !isShowSettings
+    }
+
     fun settingState() = isShowSettings
 
     // ── 章节管理 ──
@@ -42,11 +50,17 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private var chapters: List<ChapterMeta> = emptyList()
     private var contentLoader: ChapterContentLoader? = null
 
-    /** 文本缓存：chapterIndex → content */
-    private val contentCache = mutableMapOf<Int, String>()
+    /** 文本 LRU 缓存：章节 id → 正文 */
+    private val contentCache = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > MAX_CACHE
+    }
 
-    /** 排版缓存：chapterIndex → TextLine[]（config 变更时清空） */
-    private val textLineCache = mutableMapOf<Int, List<TextLine>>()
+    /** 排版 LRU 缓存：章节 id → TextLine[]（config 变更时清空） */
+    private val textLineCache = object : LinkedHashMap<String, List<TextLine>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<TextLine>>?): Boolean =
+            size > MAX_CACHE
+    }
 
     /** 加载状态 */
     var isLoading by mutableStateOf(false)
@@ -63,26 +77,31 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
      * 线程安全（从协程调用）。
      */
     suspend fun getOrLoadTextLines(
-        chapterIndex: Int,
+        chapterId: String,
         textConfig: ReaderTextConfig,
         paint: TextPaint,
     ): List<TextLine> {
-        val chapter = chapters.getOrNull(chapterIndex)
+        val chapter = chapters.firstOrNull { it.id == chapterId }
             ?: return emptyList()
 
         // 排版缓存命中
-        textLineCache[chapterIndex]?.let { return it }
+        val cid = chapter.id
+        textLineCache[cid]?.let {
+            println("排版缓存命中：$cid")
+            return it
+        }
 
         // 文本缓存命中
-        val text = contentCache[chapterIndex] ?: run {
-            val loaded = contentLoader?.load(chapter.id) ?: ""
-            contentCache[chapterIndex] = loaded
+        val text = contentCache[cid] ?: run {
+            val loaded = contentLoader?.load(cid) ?: ""
+            contentCache[cid] = loaded
+            println("文本缓存未命中：$cid")
             loaded
         }
 
         // 排版
         val lines = createTextLines(text.splitChapter(), textConfig, paint)
-        textLineCache[chapterIndex] = lines
+        textLineCache[cid] = lines
         return lines
     }
 }

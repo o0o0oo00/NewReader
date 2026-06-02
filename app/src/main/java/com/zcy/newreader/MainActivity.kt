@@ -31,13 +31,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val chapterLoader = AppChapterLoader(shortViewModel.repository)
-        val chapters = listOf(
-            ChapterMeta(id = "origin", title = "滕王阁序", index = 0),
-            ChapterMeta(id = "origin1", title = "滕王阁序1", index = 1),
-            ChapterMeta(id = "origin2", title = "滕王阁序2", index = 2),
-            ChapterMeta(id = "origin3", title = "滕王阁序3", index = 3),
-            ChapterMeta(id = "origin4", title = "滕王阁序4", index = 4)
-        )
+        val chapters = (1..10).map { ChapterMeta(id = "origin$it", title = "滕王阁序第${it}章", index = it) }
 
         setContent {
             Scaffold(

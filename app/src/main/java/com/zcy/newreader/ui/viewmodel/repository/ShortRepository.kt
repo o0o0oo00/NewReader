@@ -15,8 +15,8 @@ class FeedApi() {
 class ShortRepository {
     // --- 主要内容：保持原样 (一次性加载) ---
     private val api: ShortApi = ShortApi()
-    suspend fun getContents(): BookBean {
-        return api.getContents()
+    suspend fun getContents(chapterId: String): BookBean {
+        return api.getContents(chapterId)
     }
 
     suspend fun getCampaigns(): List<String> {

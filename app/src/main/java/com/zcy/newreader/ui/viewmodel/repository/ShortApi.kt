@@ -15,10 +15,10 @@ class ShortApi {
             "画栋朝飞南浦云，珠帘暮卷西山雨。\n" +
             "闲云潭影日悠悠，物换星移几度秋。\n" +
             "阁中帝子今何在？槛外长江空自流。"
-    suspend fun getContents(): BookBean {
-        println("请求 getContents")
+    suspend fun getContents(chapterId: String): BookBean {
+        println("请求 getContents $chapterId")
         delay(1000)
-        return BookBean("origin", "标题", "$string")
+        return BookBean(chapterId, "标题$chapterId", "$string")
     }
 
     suspend fun getCampaigns(): List<String> {
