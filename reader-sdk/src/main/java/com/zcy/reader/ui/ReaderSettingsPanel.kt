@@ -21,8 +21,13 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +53,13 @@ fun BoxScope.ReaderSettingsPanel() {
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // ── 章节跳转 ──
+        ChapterSliderSection(
+            totalChapters = viewModel.totalChapters,
+            currentChapter = viewModel.currentChapterIndex,
+            onChapterSelected = { viewModel.switchChapter(it) }
+        )
+
         // ── 主题选择 ──
         ThemeSection(
             currentTheme = config.theme,
@@ -289,6 +301,38 @@ private fun ReadingModeSection(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChapterSliderSection(
+    totalChapters: Int,
+    currentChapter: Int,
+    onChapterSelected: (Int) -> Unit,
+) {
+    if (totalChapters <= 1) return
+
+    var sliderValue by remember { mutableFloatStateOf(currentChapter.toFloat()) }
+
+    Column(
+        modifier = Modifier
+            .padding(bottom = 16.dp)
+            .fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "第 ${currentChapter + 1} / ${totalChapters} 章",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Slider(
+            value = sliderValue,
+            onValueChange = { sliderValue = it },
+            onValueChangeFinished = {
+                onChapterSelected(sliderValue.toInt())
+            },
+            valueRange = 0f..(totalChapters - 1).coerceAtLeast(0).toFloat(),
+            steps = (totalChapters - 2).coerceAtLeast(0),
+        )
     }
 }
 

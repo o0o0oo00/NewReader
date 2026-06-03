@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
@@ -33,12 +34,12 @@ import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
-import com.zcy.reader.model.TextLine
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 import com.zcy.reader.state.ReaderViewModel
 import com.zcy.reader.ui.page.PageWithGesture
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 // ── 主入口 ──
 
@@ -92,7 +93,20 @@ private fun VerticalChapterReader(
     val config = LocalReaderConfig.current
     val paint = LocalReaderPaint.current
     val textConfig = config.textConfig
-    LazyColumn {
+    val listState = rememberLazyListState()
+
+    // 跟随 SeekBar 跳转章节，并预热上下章
+    LaunchedEffect(viewModel.currentChapterIndex) {
+        println("跳转章节 ${viewModel.currentChapterIndex}")
+        val idx = viewModel.currentChapterIndex
+        listState.scrollToItem(idx)
+        // 预热上一章和下一章到缓存，滑动时不跳动
+        launch { if (idx > 0) viewModel.getOrLoadTextLines(chapters[idx - 1].id, textConfig, paint) }
+        launch { if (idx < chapters.lastIndex) viewModel.getOrLoadTextLines(chapters[idx + 1].id, textConfig, paint) }
+    }
+
+    LazyColumn(state = listState,
+        ) {
         itemsIndexed(
             items = chapters,
             key = { _, chapter -> chapter.id }
@@ -116,7 +130,8 @@ private fun ChapterContent(
     textConfig: ReaderTextConfig,
     paint: TextPaint,
 ) {
-    var textLines by remember { mutableStateOf<List<TextLine>?>(null) }
+    // 初始值从缓存直接取，避免先占位再切换导致跳动
+    var textLines by remember { mutableStateOf(viewModel.getCachedTextLines(key)) }
 
     LaunchedEffect(key, textConfig) {
         textLines = viewModel.getOrLoadTextLines(key, textConfig, paint)
@@ -201,6 +216,14 @@ private fun MergedPageReader(
     LaunchedEffect(Unit) { chapterToLoad.intValue = 0 }
 
     val pagerState = rememberPagerState(pageCount = { allPages.size })
+
+    // 跟随 SeekBar 跳转章节
+    LaunchedEffect(viewModel.currentChapterIndex) {
+        val targetPage = chapterStartPages.getOrNull(viewModel.currentChapterIndex)
+        if (targetPage != null && targetPage != pagerState.currentPage) {
+            pagerState.scrollToPage(targetPage)
+        }
+    }
 
     // 剩余 3 页时预加载下一章
     LaunchedEffect(pagerState.currentPage) {

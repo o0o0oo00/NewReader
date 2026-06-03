@@ -3,6 +3,7 @@ package com.zcy.reader.state
 import android.app.Application
 import android.text.TextPaint
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -30,6 +31,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     var config: ReaderConfig by mutableStateOf(ReaderConfig())
         private set
+
+    /** 非挂起：查询排版缓存中是否有该章节的数据 */
+    fun getCachedTextLines(chapterId: String): List<TextLine>? = textLineCache[chapterId]
 
     fun updateConfig(newConfig: ReaderConfig) {
         config = newConfig
@@ -60,6 +64,16 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private val textLineCache = object : LinkedHashMap<String, List<TextLine>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<TextLine>>?): Boolean =
             size > MAX_CACHE
+    }
+
+    /** 当前章节索引（用于 SeekBar 跳转） */
+    var currentChapterIndex by mutableIntStateOf(0)
+        private set
+
+    val totalChapters: Int get() = chapters.size
+
+    fun switchChapter(index: Int) {
+        currentChapterIndex = index.coerceIn(0, chapters.lastIndex.coerceAtLeast(0))
     }
 
     fun initChapters(metaList: List<Chapter>, loader: ChapterContentLoader) {
