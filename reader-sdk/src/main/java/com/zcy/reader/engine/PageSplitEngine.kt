@@ -18,6 +18,7 @@ object PageSplitEngine {
         screenHeightPx: Int,
         topPadding: Int = 0,
         bottomPadding: Int = 0,
+        firstPageTopPadding: Int = 0,  // 第一页顶部为标题预留的空间（px）
     ): List<PageInfo> {
         if (allLines.isEmpty()) return emptyList()
 
@@ -27,7 +28,8 @@ object PageSplitEngine {
         data class PageAccumulator(
             val lineIndices: MutableList<Int> = mutableListOf(),
             var startIndex: Int = -1,
-            var endIndex: Int = -1
+            var endIndex: Int = -1,
+            var isFirstPage: Boolean = true,
         )
 
         val pages = mutableListOf<PageAccumulator>()
@@ -44,14 +46,19 @@ object PageSplitEngine {
                 continue
             }
 
-            if (currentPageHeight + lineHeight <= contentHeight) {
+            // 第一页用减去标题高度后的可用空间
+            val availableHeight = if (currentPage.isFirstPage) {
+                contentHeight - firstPageTopPadding
+            } else contentHeight
+
+            if (currentPageHeight + lineHeight <= availableHeight) {
                 currentPage.lineIndices.add(idx)
                 currentPageHeight += lineHeight
             } else {
                 currentPage.endIndex = idx - 1
                 pages.add(currentPage)
 
-                currentPage = PageAccumulator()
+                currentPage = PageAccumulator(isFirstPage = false)
                 currentPage.startIndex = idx
                 currentPage.lineIndices.add(idx)
                 currentPageHeight = lineHeight

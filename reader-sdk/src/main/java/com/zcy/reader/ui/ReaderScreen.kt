@@ -1,11 +1,12 @@
 package com.zcy.reader.ui
 
 import android.text.TextPaint
-import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
@@ -23,17 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.getSystemService
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.engine.PageInfo
 import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.dpToPx
-import com.zcy.reader.engine.screenHeight
-import com.zcy.reader.engine.screenPair
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.model.TextLine
@@ -125,24 +122,30 @@ private fun ChapterContent(
         textLines = viewModel.getOrLoadTextLines(key, textConfig, paint)
     }
 
-    if (textLines != null) {
-        PageWithGesture(textLines = textLines!!)
-    } else {
-        val current = LocalConfiguration.current
-        val screenHeightDp = current.screenHeightDp + 120
-        // 占位稍超一屏，避免第 2 章也被拉进视口
-        val windowManager  = LocalContext.current.getSystemService<WindowManager>()
-        println("screenHeightDp=$screenHeightDp ${current.densityDpi} screenPair:${windowManager?.screenPair} screenHeight:$screenHeight")
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(screenHeightDp.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineLarge,
-            )
+    Column {
+        // 章节标题
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp)
+        )
+
+        if (textLines != null) {
+            PageWithGesture(textLines = textLines!!)
+        } else {
+            val screenHeightDp = LocalConfiguration.current.screenHeightDp + 120
+            // 占位稍超一屏，避免第 2 章也被拉进视口
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(screenHeightDp.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+            }
         }
     }
 }
@@ -165,6 +168,8 @@ private fun MergedPageReader(
     val allPages = remember { mutableStateListOf<PageInfo>() }
     val loadedUpTo = remember { mutableIntStateOf(-1) }
     val chapterToLoad = remember { mutableIntStateOf(0) }
+    // 记录每章的起始页索引（用于显示章标题）
+    val chapterStartPages = remember { mutableListOf<Int>() }
 
     // 加载指定章节 → 从 ViewModel 取排版 → 分页 → 追加到 allPages
     LaunchedEffect(chapterToLoad.intValue) {
@@ -175,7 +180,9 @@ private fun MergedPageReader(
         try {
             val chapterId = chapters[idx].id
             val lines = viewModel.getOrLoadTextLines(chapterId, textConfig, textPaint)
-            val pages = PageSplitEngine.splitToPages(lines, screenHeightPx, 40, 40)
+            val titleHeightPx = 60.dpToPx()  // 标题预留高度
+            val pages = PageSplitEngine.splitToPages(lines, screenHeightPx, 40, 40, titleHeightPx)
+            chapterStartPages.add(allPages.size)  // 记录新章的起始页
             allPages.addAll(pages)
             loadedUpTo.intValue = idx
             println("✓ 横滑完成 idx=$idx pages=${pages.size}")
@@ -214,7 +221,20 @@ private fun MergedPageReader(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopStart
         ) {
-            PageWithGesture(textLines = pageInfo.lines)
+            // 判断当前页是不是某章的第一页
+            val chapterIdx = chapterStartPages.indexOfLast { it <= page }
+            val isFirstPage = chapterIdx >= 0 && chapterStartPages[chapterIdx] == page
+            if (isFirstPage) {
+                Text(
+                    text = chapters[chapterIdx].title,
+                    style = MaterialTheme.typography.headlineLarge,
+                    modifier = Modifier.padding(start = 16.dp, top = 24.dp)
+                )
+            }
+            PageWithGesture(
+                textLines = pageInfo.lines,
+                modifier = if (isFirstPage) Modifier.padding(top = 60.dp) else Modifier
+            )
         }
     }
 }

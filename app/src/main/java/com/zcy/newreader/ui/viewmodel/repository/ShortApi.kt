@@ -17,7 +17,7 @@ class ShortApi {
             "闲云潭影日悠悠，物换星移几度秋。\n" +
             "阁中帝子今何在？槛外长江空自流。"
     suspend fun getContents(chapterId: String): BookChapter {
-        println("请求 getContents $chapterId")
+        println("请求 $chapterId")
         delay(1000)
         return BookChapter(chapterId, "标题$chapterId", "$string")
     }
