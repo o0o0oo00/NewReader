@@ -70,9 +70,14 @@ fun createTextLines(
                 // 嵌入段评匹配
                 val paragraphComment =
                     if (isLastLine) paragraphCommentInfo.find { it.paragraphIndex == index } else null
-                // 嵌入句评匹配（chars 已分配 sentenceIndex）
-                val hasSentenceComment = commentedSentenceIndices.isNotEmpty() &&
-                        chars.any { it.sentenceIndex in commentedSentenceIndices }
+                // 嵌入句评匹配到每个 TextChar（chars 已分配 sentenceIndex）
+                if (commentedSentenceIndices.isNotEmpty()) {
+                    for (char in chars) {
+                        if (char.sentenceIndex in commentedSentenceIndices) {
+                            char.hasSentenceComment = true
+                        }
+                    }
+                }
 
                 val textLine = TextLine(
                     lineTop,
@@ -85,7 +90,6 @@ fun createTextLines(
                     baseLine,
                     index,
                     paragraphComment = paragraphComment,
-                    hasSentenceComment = hasSentenceComment,
                 )
                 result.add(textLine)
                 baseLine += lineHeight

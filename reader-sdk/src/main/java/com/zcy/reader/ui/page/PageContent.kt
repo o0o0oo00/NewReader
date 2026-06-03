@@ -149,9 +149,36 @@ private fun PageContent(
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         for (line in textLines) {
-            line.chars.forEach { char ->
+            val waveColor = Color(0xFF38BA8F)
+            for (char in line.chars) {
                 drawContext.canvas.nativeCanvas.apply {
                     drawText(char.char, char.start, line.baseLine, paint)
+                }
+                // 句评波浪线
+                if (char.hasSentenceComment) {
+                    val waveY = line.baseLine + 2.dpToPx()
+                    val amp = 1.5f.dpToPx()
+                    val step = 4f.dpToPx()
+                    var wx = char.start
+                    var up = true
+                    while (wx < char.end) {
+                        val nextWx = minOf(wx + step, char.end)
+                        val my = if (up) waveY - amp else waveY + amp
+                        drawLine(
+                            color = waveColor,
+                            start = Offset(wx, waveY),
+                            end = Offset((wx + nextWx) / 2f, my),
+                            strokeWidth = 1f.dpToPx()
+                        )
+                        drawLine(
+                            color = waveColor,
+                            start = Offset((wx + nextWx) / 2f, my),
+                            end = Offset(nextWx, waveY),
+                            strokeWidth = 1f.dpToPx()
+                        )
+                        up = !up
+                        wx = nextWx
+                    }
                 }
             }
 

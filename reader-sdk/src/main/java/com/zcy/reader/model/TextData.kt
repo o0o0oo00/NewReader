@@ -19,7 +19,6 @@ data class TextLine(
     val paragraphIndex: Int,
     var paragraphComment: ParagraphComment? = null,
     val index: Int = 0,
-    var hasSentenceComment: Boolean = false,
 ) : Line {
     fun containsY(y: Int): Boolean {
         return y in top..bottom
@@ -41,6 +40,7 @@ data class TextChar(
 ) : Serializable {
     var tag: Any? = null
     var sentenceIndex: Int = 0
+    var hasSentenceComment: Boolean = false
 
     fun contains(x: Float): Boolean {
         return x in (start..end)
