@@ -215,6 +215,7 @@ private fun MergedPageReader(
         modifier = Modifier
             .fillMaxWidth()
             .height(screenHeightDp.dp),
+        beyondViewportPageCount = 3,
     ) { page ->
         val pageInfo = allPages.getOrNull(page) ?: return@HorizontalPager
         Box(
