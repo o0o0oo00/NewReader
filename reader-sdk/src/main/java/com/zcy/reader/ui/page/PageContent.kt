@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.zcy.reader.config.LongPressAction
+import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.engine.pxToDp
 import com.zcy.reader.model.TextLine
 import com.zcy.reader.state.LocalReaderConfig
@@ -139,6 +141,12 @@ private fun PageContent(
     textLines: List<TextLine>,
 ) {
     val paint = LocalReaderPaint.current
+    val bubblePaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.WHITE
+        textSize = 16f.dpToPx()
+        isAntiAlias = true
+    }
+
     Canvas(modifier = Modifier.fillMaxSize()) {
         for (line in textLines) {
             line.chars.forEach { char ->
@@ -146,6 +154,29 @@ private fun PageContent(
                     drawText(char.char, char.start, line.baseLine, paint)
                 }
             }
+
+            // 段评气泡
+            val comment = line.paragraphComment ?: continue
+            val text = "${comment.totalCount}"
+            val bubbleH = paint.textSize * 0.9f
+            val bubbleW = bubbleH * 4f / 3f
+            val bubbleX = line.end
+            val bubbleY = line.top.toFloat()
+
+            // 气泡背景
+            drawRoundRect(
+                color = Color(0xFF38BA8F),
+                topLeft = Offset(bubbleX, bubbleY),
+                size = Size(bubbleW, bubbleH),
+                cornerRadius = CornerRadius(4f.dpToPx())
+            )
+            // 气泡文字居中
+            drawContext.canvas.nativeCanvas.drawText(
+                text,
+                bubbleX + (bubbleW - bubblePaint.measureText(text)) / 2f,
+                bubbleY + bubbleH / 2f + bubblePaint.textSize / 3f,
+                bubblePaint
+            )
         }
     }
 }

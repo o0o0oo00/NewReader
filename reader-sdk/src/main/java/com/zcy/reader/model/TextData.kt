@@ -1,7 +1,6 @@
 package com.zcy.reader.model
 
 import java.io.Serializable
-import kotlin.random.Random
 
 interface Line {
     val top: Int
@@ -18,8 +17,9 @@ data class TextLine(
     var chars: List<TextChar>,
     val baseLine: Float,
     val paragraphIndex: Int,
-    var paragraphCommentCount: ParagraphCommentCount? = null,
+    var paragraphComment: ParagraphComment? = null,
     val index: Int = 0,
+    var hasSentenceComment: Boolean = false,
 ) : Line {
     fun containsY(y: Int): Boolean {
         return y in top..bottom
@@ -44,13 +44,5 @@ data class TextChar(
 
     fun contains(x: Float): Boolean {
         return x in (start..end)
-    }
-}
-
-data class ParagraphCommentCount(val count: Int, val meCount: Int) {
-    companion object {
-        fun newInstance(): ParagraphCommentCount {
-            return ParagraphCommentCount(Random.nextInt(0, 999), Random.nextInt(0, 10))
-        }
     }
 }

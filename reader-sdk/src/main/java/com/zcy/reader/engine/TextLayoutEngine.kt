@@ -3,7 +3,7 @@ package com.zcy.reader.engine
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.zcy.reader.config.ReaderTextConfig
-import com.zcy.reader.model.ParagraphCommentCount
+import com.zcy.reader.model.ParagraphComment
 import com.zcy.reader.model.TextChar
 import com.zcy.reader.model.TextLine
 
@@ -32,6 +32,8 @@ fun createTextLines(
     paragraphs: List<String>,
     config: ReaderTextConfig,
     textPaint: TextPaint,
+    paragraphCommentInfo: List<ParagraphComment> = emptyList(),
+    commentedSentenceIndices: Set<Int> = emptySet(),
 ): List<TextLine> {
     val padding = config.padding.dpToPx()
     val visibleWidth = screenWidth - (padding * 2f)
@@ -61,10 +63,16 @@ fun createTextLines(
                 )
 
                 val isLastLine = lineIndex == lineCount - 1
-                val pcc = if (isLastLine) ParagraphCommentCount.newInstance() else null
                 val chars = textChars(
                     isLastLine, words, visibleWidth, textPaint, padding
                 )
+
+                // 嵌入段评匹配
+                val paragraphComment =
+                    if (isLastLine) paragraphCommentInfo.find { it.paragraphIndex == index } else null
+                // 嵌入句评匹配（chars 已分配 sentenceIndex）
+                val hasSentenceComment = commentedSentenceIndices.isNotEmpty() &&
+                        chars.any { it.sentenceIndex in commentedSentenceIndices }
 
                 val textLine = TextLine(
                     lineTop,
@@ -76,7 +84,8 @@ fun createTextLines(
                     chars,
                     baseLine,
                     index,
-                    pcc
+                    paragraphComment = paragraphComment,
+                    hasSentenceComment = hasSentenceComment,
                 )
                 result.add(textLine)
                 baseLine += lineHeight
@@ -124,7 +133,7 @@ private fun getCharsJustified(
     var x1 = padding
     words.forEachIndexed { index, c ->
         x1 = if (index != words.lastIndex) (x + widthsArray[index] + gap)
-              else (x + widthsArray[index])
+        else (x + widthsArray[index])
         val ch = c.toString()
         val char = TextChar(ch, x, x1)
         char.sentenceIndex = currentSentence

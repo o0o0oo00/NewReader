@@ -117,8 +117,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             println("文本缓存命中：$cid")
         }
 
-        // 排版
-        val lines = createTextLines(content.splitChapter(), textConfig, paint)
+        // 排版（带上段评/句评数据）
+        val chapterObj = chapters.firstOrNull { it.id == cid }
+        val lines = createTextLines(
+            content.splitChapter(), textConfig, paint,
+            paragraphCommentInfo = chapterObj?.paragraphCommentInfo ?: emptyList(),
+            commentedSentenceIndices = chapterObj?.commentedSentenceIndices ?: emptySet(),
+        )
         textLineCache[cid] = lines
         return lines
     }

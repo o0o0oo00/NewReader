@@ -20,8 +20,10 @@ import androidx.compose.ui.Modifier
 import com.zcy.newreader.data.AppChapterLoader
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
 import com.zcy.reader.model.Chapter
+import com.zcy.reader.model.ParagraphComment
 import com.zcy.reader.state.ReaderViewModel
 import com.zcy.reader.ui.ReaderScreen
+import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
     private val shortViewModel: ShortViewModel by viewModels()
@@ -31,7 +33,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val chapterLoader = AppChapterLoader(shortViewModel.repository)
-        val chapters = (1..10000).map { Chapter(id = "origin$it", title = "滕王阁序第${it}章", index = it) }
+        val chapters = (1..10000).map { index ->
+            Chapter(
+                id = "origin$index",
+                title = "滕王阁序第${index}章",
+                index = index,
+                paragraphCommentInfo = listOf(
+                    ParagraphComment(
+                        paragraphIndex = 0,
+                        myCount = Random.nextInt(0, 5),
+                        totalCount = Random.nextInt(1, 20),
+                        authorCommented = Random.nextBoolean(),
+                    )
+                ),
+                commentedSentenceIndices = (1..Random.nextInt(0, 8))
+                    .map { Random.nextInt(0, 60) }
+                    .toSet(),
+            )
+        }
 
         setContent {
             Scaffold(

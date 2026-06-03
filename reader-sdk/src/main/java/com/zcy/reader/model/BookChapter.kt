@@ -4,6 +4,7 @@ import java.io.Serializable
 
 /** 段评信息 */
 data class ParagraphComment(
+    val paragraphIndex: Int = 0,
     val myCount: Int = 0,
     val totalCount: Int = 0,
     val authorCommented: Boolean = false,
@@ -17,7 +18,7 @@ data class Chapter(
     val title: String,
     val index: Int = 0,
     val content: String = "",
-    val paragraphCommentInfo: ParagraphComment = ParagraphComment(),
+    val paragraphCommentInfo: List<ParagraphComment> = emptyList(),
     // 句评：标记有评论的句子 sentenceIndex 集合（用于绘制波浪线）
     val commentedSentenceIndices: Set<Int> = emptySet(),
 )
