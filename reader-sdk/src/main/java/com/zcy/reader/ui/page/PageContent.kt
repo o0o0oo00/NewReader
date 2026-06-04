@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -17,31 +16,31 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.LongPressAction
+import com.zcy.reader.config.ReaderEvent
+import com.zcy.reader.config.SelectionInfo
 import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.engine.pxToDp
 import com.zcy.reader.model.TextLine
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
-
-data class SelectionInfo(val paragraphIndex: Int = -1, val sentenceIndex: Int = -1)
-
+import com.zcy.reader.state.ReaderViewModel
 
 @Composable
 fun PageWithGesture(
     modifier: Modifier = Modifier,
     textLines: List<TextLine>,
-    onTap: () -> Unit = {},
-    onDoubleTap: () -> Unit = {},
-    onLongPressLine: ((TextLine) -> Unit)? = null,
 ) {
     val totalHeight = remember(textLines) {
         if (textLines.isNotEmpty()) textLines.last().bottom.pxToDp().dp else 0.dp
     }
     val longPressAction = LocalReaderConfig.current.longPressAction
-    val selectedInfo = remember { mutableStateOf<SelectionInfo?>(null) }
+    val readerViewModel = viewModel<ReaderViewModel>()
+    val textPaint = LocalReaderPaint.current
 
     Box(modifier = modifier.height(totalHeight)) {
         // 选中背景层
@@ -50,7 +49,7 @@ fun PageWithGesture(
                 .fillMaxWidth()
                 .offset(0.dp, (-4).dp),
             onDraw = {
-                drawBgRect(selectedInfo.value, textLines, longPressAction)
+                drawBgRect(readerViewModel.selectedInfo, textLines, longPressAction)
             }
         )
 
@@ -59,35 +58,72 @@ fun PageWithGesture(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(textLines) {
-                    detectTapGestures(
-                        onPress = {
-                            selectedInfo.value = null
-                        },
-                        onDoubleTap = { onDoubleTap.invoke() },
-                        onLongPress = {
-                            val hitLine = textLines.find { line ->
-                                line.containsY(it.y.toInt())
-                            }
-                            if (hitLine != null) {
-                                // 根据点击 x 找到具体字符，取该字符的 sentenceIndex
-                                val hitChar = hitLine.chars.find { char ->
-                                    char.contains(it.x)
-                                }
-                                selectedInfo.value = SelectionInfo(
-                                    paragraphIndex = hitLine.paragraphIndex,
-                                    sentenceIndex = hitChar?.sentenceIndex ?: -1
-                                )
-                            }
-                        },
-                        onTap = {
-                            onTap.invoke()
-                        }
-                    )
+                    dispatcherPoint(textLines, readerViewModel)
                 }
         ) {
             PageContent(textLines = textLines)
         }
     }
+}
+
+private suspend fun PointerInputScope.dispatcherPoint(
+    textLines: List<TextLine>,
+    readerViewModel: ReaderViewModel,
+) {
+    detectTapGestures(
+        onPress = {
+//                            readerViewModel.updateSelectedInfo(null)
+        },
+        onDoubleTap = { },
+        onLongPress = {
+            val hitLine = textLines.find { line ->
+                line.containsY(it.y.toInt())
+            }
+            if (hitLine != null) {
+                // 根据点击 x 找到具体字符，取该字符的 sentenceIndex
+                val hitChar = hitLine.chars.find { char ->
+                    char.contains(it.x)
+                }
+                readerViewModel.updateSelectedInfo(
+                    SelectionInfo(
+                        paragraphIndex = hitLine.paragraphIndex,
+                        sentenceIndex = hitChar?.sentenceIndex ?: -1
+                    )
+                )
+            }
+        },
+        onTap = { offset ->
+            val ev = readerViewModel
+            val vy = offset.y.toInt()
+            var handled = false
+            for (line in textLines) {
+                if (!line.containsY(vy)) continue
+                // 检测气泡点击（使用预计算的 bubbleRect）
+                val br = line.bubbleRect
+                if (br != null && offset.x in br.left..br.right && offset.y in br.top..br.bottom) {
+                    ev.onEvent?.invoke(
+                        ReaderEvent.BubbleTap(line.paragraphComment!!, line)
+                    )
+                    handled = true
+                    break
+                }
+                // 检测句评文字点击
+                for (char in line.chars) {
+                    if (char.contains(offset.x) && char.hasSentenceComment) {
+                        ev.onEvent?.invoke(
+                            ReaderEvent.SentenceTap(char, line)
+                        )
+                        handled = true
+                        break
+                    }
+                }
+                if (handled) break
+            }
+            if (!handled) {
+                ev.onEvent?.invoke(ReaderEvent.EmptyAreaTap)
+            }
+        }
+    )
 }
 
 private fun DrawScope.drawBgRect(
@@ -182,26 +218,21 @@ private fun PageContent(
                 }
             }
 
-            // 段评气泡
-            val comment = line.paragraphComment ?: continue
-            val text = "${comment.totalCount}"
-            val bubbleH = paint.textSize * 0.9f
-            val bubbleW = bubbleH * 4f / 3f
-            val bubbleX = line.end
-            val bubbleY = line.top.toFloat()
-
-            // 气泡背景
+            // 段评气泡（使用预计算的 bubbleRect）
+            val br = line.bubbleRect ?: continue
+            val text = "${line.paragraphComment!!.totalCount}"
+            val bubbleW = br.width()
+            val bubbleH = br.height()
             drawRoundRect(
                 color = Color(0xFF38BA8F),
-                topLeft = Offset(bubbleX, bubbleY),
+                topLeft = Offset(br.left, br.top),
                 size = Size(bubbleW, bubbleH),
                 cornerRadius = CornerRadius(4f.dpToPx())
             )
-            // 气泡文字居中
             drawContext.canvas.nativeCanvas.drawText(
                 text,
-                bubbleX + (bubbleW - bubblePaint.measureText(text)) / 2f,
-                bubbleY + bubbleH / 2f + bubblePaint.textSize / 3f,
+                br.left + (bubbleW - bubblePaint.measureText(text)) / 2f,
+                br.top + bubbleH / 2f + bubblePaint.textSize / 3f,
                 bubblePaint
             )
         }

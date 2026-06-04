@@ -1,5 +1,6 @@
 package com.zcy.reader.model
 
+import android.graphics.RectF
 import java.io.Serializable
 
 interface Line {
@@ -18,6 +19,7 @@ data class TextLine(
     val baseLine: Float,
     val paragraphIndex: Int,
     var paragraphComment: ParagraphComment? = null,
+    var bubbleRect: RectF? = null,
     val index: Int = 0,
 ) : Line {
     fun containsY(y: Int): Boolean {

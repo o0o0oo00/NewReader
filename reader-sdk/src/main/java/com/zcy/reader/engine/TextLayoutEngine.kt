@@ -1,5 +1,6 @@
 package com.zcy.reader.engine
 
+import android.graphics.RectF
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.zcy.reader.config.ReaderTextConfig
@@ -79,17 +80,22 @@ fun createTextLines(
                     }
                 }
 
+                val endX = if (isLastLine) layout.getLineRight(lineIndex) + padding
+                    else screenWidth - padding
                 val textLine = TextLine(
                     lineTop,
                     lineTop + lineHeight,
-                    if (isLastLine) layout.getLineRight(lineIndex) + padding
-                    else screenWidth - padding,
+                    endX,
                     isLastLine,
                     words,
                     chars,
                     baseLine,
                     index,
                     paragraphComment = paragraphComment,
+                    bubbleRect = if (paragraphComment != null) {
+                        val bh = textPaint.textSize * 0.9f
+                        RectF(endX, lineTop.toFloat(), endX + bh * 4f / 3f, lineTop.toFloat() + bh)
+                    } else null,
                 )
                 result.add(textLine)
                 baseLine += lineHeight

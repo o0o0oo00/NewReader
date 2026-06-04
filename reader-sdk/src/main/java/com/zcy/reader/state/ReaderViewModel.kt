@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import com.zcy.reader.config.ReaderConfig
+import com.zcy.reader.config.ReaderEvent
 import com.zcy.reader.config.ReaderTextConfig
+import com.zcy.reader.config.SelectionInfo
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.splitChapter
 import com.zcy.reader.model.Chapter
@@ -64,6 +66,18 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private val textLineCache = object : LinkedHashMap<String, List<TextLine>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<TextLine>>?): Boolean =
             size > MAX_CACHE
+    }
+
+    /** 统一事件回调（由主工程设置） */
+    var onEvent: ((ReaderEvent) -> Unit)? = null
+
+    /** 当前选中的段落/句子信息 */
+    var selectedInfo: SelectionInfo? by mutableStateOf(null)
+        private set
+
+    fun updateSelectedInfo(info: SelectionInfo?) {
+        selectedInfo = info
+        onEvent?.invoke(ReaderEvent.SelectionChanged(info))
     }
 
     /** 当前章节索引（用于 SeekBar 跳转） */

@@ -19,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import com.zcy.newreader.data.AppChapterLoader
 import com.zcy.newreader.ui.viewmodel.ShortViewModel
+import com.zcy.reader.config.ReaderEvent
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ParagraphComment
 import com.zcy.reader.state.ReaderViewModel
@@ -50,6 +51,37 @@ class MainActivity : ComponentActivity() {
                     .map { Random.nextInt(0, 60) }
                     .toSet(),
             )
+        }
+
+        readerViewModel.onEvent = { event ->
+            runOnUiThread {
+                when (event) {
+                    is ReaderEvent.SentenceTap -> {
+                        Toast.makeText(this, "句评: ${event.textChar.char}", Toast.LENGTH_SHORT)
+                            .show()
+                    }
+
+                    is ReaderEvent.BubbleTap -> {
+                        Toast.makeText(
+                            this,
+                            "段落评: ${event.paragraphComment.paragraphIndex}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+
+                    is ReaderEvent.SelectionChanged -> {
+                        Toast.makeText(
+                            this,
+                            "选中: ${event.info}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+
+                    is ReaderEvent.EmptyAreaTap -> {
+                        readerViewModel.toggleSettings()
+                    }
+                }
+            }
         }
 
         setContent {
