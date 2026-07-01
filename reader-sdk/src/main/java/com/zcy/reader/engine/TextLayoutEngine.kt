@@ -3,10 +3,58 @@ package com.zcy.reader.engine
 import android.graphics.RectF
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.util.Log
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.model.ParagraphComment
 import com.zcy.reader.model.TextChar
 import com.zcy.reader.model.TextLine
+
+// ==================== 字符宽度缓存 ====================
+private var fullWidth = 0f
+private val halfWidthCache = HashMap<Char, Float>()
+private var lastTextSize = 0f
+
+// ==================== 性能统计 ====================
+private var perfTextCharsTime = 0L
+private var perfGetCharsTime = 0L
+private var perfGetCharsNormalTime = 0L
+private var perfResolveWidthCount = 0
+private var cacheHitCount = 0
+private var cacheMissCount = 0
+
+private fun isFullWidth(c: Char): Boolean {
+    val code = c.code
+    return code in 0x4E00..0x9FFF ||
+            code in 0x3400..0x4DBF ||
+            code in 0xF900..0xFAFF ||
+            code in 0x20000..0x2A6DF ||
+            code in 0x3000..0x303F ||
+            code in 0xFF00..0xFFEF
+}
+
+private fun ensureWidthCacheReady(textPaint: TextPaint) {
+    if (textPaint.textSize == lastTextSize) return
+    lastTextSize = textPaint.textSize
+    halfWidthCache.clear()
+    val w = FloatArray(1)
+    textPaint.getTextWidths("汉", w)
+    fullWidth = w[0]
+}
+
+private fun resolveCharWidth(c: Char, textPaint: TextPaint): Float {
+    perfResolveWidthCount++
+    return if (isFullWidth(c)) {
+        cacheHitCount++
+        fullWidth
+    } else {
+        halfWidthCache.getOrPut(c) {
+            cacheMissCount++
+            val w = FloatArray(1)
+            textPaint.getTextWidths(c.toString(), w)
+            w[0]
+        }
+    }
+}
 
 val paragraphIndent: String = "　　"
 
@@ -36,6 +84,16 @@ fun createTextLines(
     paragraphCommentInfo: List<ParagraphComment> = emptyList(),
     commentedSentenceIndices: Set<Int> = emptySet(),
 ): List<TextLine> {
+    // 重置统计
+    perfTextCharsTime = 0L
+    perfGetCharsTime = 0L
+    perfGetCharsNormalTime = 0L
+    perfResolveWidthCount = 0
+    cacheHitCount = 0
+    cacheMissCount = 0
+
+    val startTime = System.nanoTime()
+
     val padding = config.padding.dpToPx()
     val visibleWidth = screenWidth - (padding * 2f)
     val lineSpacing = config.lineSpacing.dpToPx().toInt()
@@ -106,6 +164,9 @@ fun createTextLines(
         }
     }
 
+    val totalMs = (System.nanoTime() - startTime) / 1_000_000f
+    Log.d("TextPerf", "[SDK] total=${totalMs}ms | textChars=${perfTextCharsTime / 1_000_000f}ms (justified=${perfGetCharsTime / 1_000_000f}ms, normal=${perfGetCharsNormalTime / 1_000_000f}ms) | resolveCharWidth调用=${perfResolveWidthCount}次 (全角缓存命中=${cacheHitCount}, 半角缓存命中=${cacheMissCount}) | 段落数=${paragraphs.size}, 总行数=${result.size}")
+
     return result
 }
 
@@ -116,12 +177,15 @@ private fun textChars(
     textPaint: TextPaint,
     padding: Float,
 ): List<TextChar> {
+    val start = System.nanoTime()
     val hasEmoji = words.containsEmoji()
-    return if (isLastLine || hasEmoji) {
+    val chars = if (isLastLine || hasEmoji) {
         getCharsNormal(words, textPaint, padding)
     } else {
         getCharsJustified(words, visibleWidth, textPaint, padding)
     }
+    perfTextCharsTime += System.nanoTime() - start
+    return chars
 }
 
 /**
@@ -133,18 +197,22 @@ private fun getCharsJustified(
     textPaint: TextPaint,
     padding: Float,
 ): List<TextChar> {
-    val result = mutableListOf<TextChar>()
-    val widthsArray = FloatArray(words.length)
-    textPaint.getTextWidths(words, widthsArray)
-    val desiredWidth = widthsArray.sum()
-    val residualWidth: Float = visibleWidth - desiredWidth
-    val gap: Float = residualWidth / words.length
+    val start = System.nanoTime()
+    ensureWidthCacheReady(textPaint)
+    val len = words.length
+    var totalWidth = 0f
+    val widths = FloatArray(len)
+    for (i in 0 until len) {
+        val w = resolveCharWidth(words[i], textPaint)
+        widths[i] = w
+        totalWidth += w
+    }
+    val gap = (visibleWidth - totalWidth) / len
+    val result = ArrayList<TextChar>(len)
     var x = padding
-    var x1 = padding
-    words.forEachIndexed { index, c ->
-        x1 = if (index != words.lastIndex) (x + widthsArray[index] + gap)
-        else (x + widthsArray[index])
-        val ch = c.toString()
+    for (i in 0 until len) {
+        val x1 = if (i != len - 1) x + widths[i] + gap else x + widths[i]
+        val ch = words[i].toString()
         val char = TextChar(ch, x, x1)
         char.sentenceIndex = currentSentence
         if (ch == "。" || ch == "！" || ch == "？" || ch == "…") {
@@ -153,6 +221,7 @@ private fun getCharsJustified(
         result.add(char)
         x = x1
     }
+    perfGetCharsTime += System.nanoTime() - start
     return result
 }
 
@@ -164,11 +233,11 @@ private fun getCharsNormal(
     textPaint: TextPaint,
     padding: Float,
 ): List<TextChar> {
-    val widthsArray = FloatArray(words.length)
-    textPaint.getTextWidths(words, widthsArray)
+    val start = System.nanoTime()
+    ensureWidthCacheReady(textPaint)
     var x = 0f
-    words.forEachIndexed { index, _ ->
-        x += widthsArray[index]
+    for (c in words) {
+        x += resolveCharWidth(c, textPaint)
     }
     val char = TextChar(words, padding, x + padding)
     char.sentenceIndex = currentSentence
@@ -177,6 +246,7 @@ private fun getCharsNormal(
             currentSentence++
         }
     }
+    perfGetCharsNormalTime += System.nanoTime() - start
     return listOf(char)
 }
 
