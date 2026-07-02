@@ -1,60 +1,11 @@
 package com.zcy.reader.engine
 
-import android.graphics.RectF
-import android.text.StaticLayout
-import android.text.TextPaint
 import android.util.Log
 import com.zcy.reader.config.ReaderTextConfig
+import com.zcy.reader.model.FloatRect
 import com.zcy.reader.model.ParagraphComment
 import com.zcy.reader.model.TextChar
 import com.zcy.reader.model.TextLine
-
-// ==================== 字符宽度缓存 ====================
-private var fullWidth = 0f
-private val halfWidthCache = HashMap<Char, Float>()
-private var lastTextSize = 0f
-
-// ==================== 性能统计 ====================
-private var perfTextCharsTime = 0L
-private var perfGetCharsTime = 0L
-private var perfGetCharsNormalTime = 0L
-private var perfResolveWidthCount = 0
-private var cacheHitCount = 0
-private var cacheMissCount = 0
-
-private fun isFullWidth(c: Char): Boolean {
-    val code = c.code
-    return code in 0x4E00..0x9FFF ||
-            code in 0x3400..0x4DBF ||
-            code in 0xF900..0xFAFF ||
-            code in 0x20000..0x2A6DF ||
-            code in 0x3000..0x303F ||
-            code in 0xFF00..0xFFEF
-}
-
-private fun ensureWidthCacheReady(textPaint: TextPaint) {
-    if (textPaint.textSize == lastTextSize) return
-    lastTextSize = textPaint.textSize
-    halfWidthCache.clear()
-    val w = FloatArray(1)
-    textPaint.getTextWidths("汉", w)
-    fullWidth = w[0]
-}
-
-private fun resolveCharWidth(c: Char, textPaint: TextPaint): Float {
-    perfResolveWidthCount++
-    return if (isFullWidth(c)) {
-        cacheHitCount++
-        fullWidth
-    } else {
-        halfWidthCache.getOrPut(c) {
-            cacheMissCount++
-            val w = FloatArray(1)
-            textPaint.getTextWidths(c.toString(), w)
-            w[0]
-        }
-    }
-}
 
 val paragraphIndent: String = "　　"
 
@@ -80,51 +31,40 @@ private var currentSentence = 0
 fun createTextLines(
     paragraphs: List<String>,
     config: ReaderTextConfig,
-    textPaint: TextPaint,
+    screenInfo: ScreenInfoProvider,
+    textMeasurer: TextMeasurer,
     paragraphCommentInfo: List<ParagraphComment> = emptyList(),
     commentedSentenceIndices: Set<Int> = emptySet(),
 ): List<TextLine> {
-    // 重置统计
-    perfTextCharsTime = 0L
-    perfGetCharsTime = 0L
-    perfGetCharsNormalTime = 0L
-    perfResolveWidthCount = 0
-    cacheHitCount = 0
-    cacheMissCount = 0
-
     val startTime = System.nanoTime()
 
+    val textSize = config.fontSize.toFloat().spToPx()
     val padding = config.padding.dpToPx()
+    val screenWidth = screenInfo.screenWidthPx
     val visibleWidth = screenWidth - (padding * 2f)
     val lineSpacing = config.lineSpacing.dpToPx().toInt()
     val paragraphSpacing = config.paragraphSpacing.toFloat().dpToPx().toInt()
 
     var lineTop = 8f.dpToPx().toInt()
-    var baseLine = textPaint.textSize + lineTop
+    var baseLine = textSize + lineTop
     currentSentence = 0
     val result = mutableListOf<TextLine>()
 
     paragraphs.forEachIndexed { index, text ->
         if (text.isNotEmpty()) {
-            val layout = StaticLayout.Builder.obtain(
-                text,
-                0,
-                text.length,
-                textPaint,
-                visibleWidth.toInt()
-            ).build()
-            lineHeight = layout.getLineBottom(0) - layout.getLineTop(0) + lineSpacing
-            val lineCount = layout.lineCount
+            val measureResult = textMeasurer.measure(text, textSize, visibleWidth.toInt())
+            val lineCount = measureResult.lineCount
+            if (lineCount == 0) return@forEachIndexed
+
+            lineHeight = (measureResult.lineBottoms[0] - measureResult.lineTops[0]) + lineSpacing
+
             for (lineIndex in 0 until lineCount) {
-                val words = text.substring(
-                    layout.getLineStart(lineIndex),
-                    layout.getLineEnd(lineIndex)
-                )
+                val start = measureResult.lineStarts[lineIndex]
+                val end = measureResult.lineEnds[lineIndex]
+                val words = text.substring(start, end)
 
                 val isLastLine = lineIndex == lineCount - 1
-                val chars = textChars(
-                    isLastLine, words, visibleWidth, textPaint, padding
-                )
+                val chars = textChars(isLastLine, words, visibleWidth, padding, textMeasurer)
 
                 // 嵌入段评匹配
                 val paragraphComment =
@@ -138,8 +78,8 @@ fun createTextLines(
                     }
                 }
 
-                val endX = if (isLastLine) layout.getLineRight(lineIndex) + padding
-                    else screenWidth - padding
+                val endX = if (isLastLine) measureResult.lineRights[lineIndex] + padding
+                else screenWidth - padding
                 val textLine = TextLine(
                     lineTop,
                     lineTop + lineHeight,
@@ -151,8 +91,8 @@ fun createTextLines(
                     index,
                     paragraphComment = paragraphComment,
                     bubbleRect = if (paragraphComment != null) {
-                        val bh = textPaint.textSize * 0.9f
-                        RectF(endX, lineTop.toFloat(), endX + bh * 4f / 3f, lineTop.toFloat() + bh)
+                        val bh = textSize * 0.9f
+                        FloatRect(endX, lineTop.toFloat(), endX + bh * 4f / 3f, lineTop.toFloat() + bh)
                     } else null,
                 )
                 result.add(textLine)
@@ -165,7 +105,7 @@ fun createTextLines(
     }
 
     val totalMs = (System.nanoTime() - startTime) / 1_000_000f
-    Log.d("TextPerf", "[SDK] total=${totalMs}ms | textChars=${perfTextCharsTime / 1_000_000f}ms (justified=${perfGetCharsTime / 1_000_000f}ms, normal=${perfGetCharsNormalTime / 1_000_000f}ms) | resolveCharWidth调用=${perfResolveWidthCount}次 (全角缓存命中=${cacheHitCount}, 半角缓存命中=${cacheMissCount}) | 段落数=${paragraphs.size}, 总行数=${result.size}")
+    Log.d("TextPerf", "[SDK] total=${totalMs}ms | 段落数=${paragraphs.size}, 总行数=${result.size}")
 
     return result
 }
@@ -174,18 +114,15 @@ private fun textChars(
     isLastLine: Boolean,
     words: String,
     visibleWidth: Float,
-    textPaint: TextPaint,
     padding: Float,
+    textMeasurer: TextMeasurer,
 ): List<TextChar> {
-    val start = System.nanoTime()
     val hasEmoji = words.containsEmoji()
-    val chars = if (isLastLine || hasEmoji) {
-        getCharsNormal(words, textPaint, padding)
+    return if (isLastLine || hasEmoji) {
+        getCharsNormal(words, padding, textMeasurer)
     } else {
-        getCharsJustified(words, visibleWidth, textPaint, padding)
+        getCharsJustified(words, visibleWidth, padding, textMeasurer)
     }
-    perfTextCharsTime += System.nanoTime() - start
-    return chars
 }
 
 /**
@@ -194,16 +131,14 @@ private fun textChars(
 private fun getCharsJustified(
     words: String,
     visibleWidth: Float,
-    textPaint: TextPaint,
     padding: Float,
+    textMeasurer: TextMeasurer,
 ): List<TextChar> {
-    val start = System.nanoTime()
-    ensureWidthCacheReady(textPaint)
     val len = words.length
     var totalWidth = 0f
     val widths = FloatArray(len)
     for (i in 0 until len) {
-        val w = resolveCharWidth(words[i], textPaint)
+        val w = textMeasurer.measureChar(words[i])
         widths[i] = w
         totalWidth += w
     }
@@ -221,7 +156,6 @@ private fun getCharsJustified(
         result.add(char)
         x = x1
     }
-    perfGetCharsTime += System.nanoTime() - start
     return result
 }
 
@@ -230,14 +164,12 @@ private fun getCharsJustified(
  */
 private fun getCharsNormal(
     words: String,
-    textPaint: TextPaint,
     padding: Float,
+    textMeasurer: TextMeasurer,
 ): List<TextChar> {
-    val start = System.nanoTime()
-    ensureWidthCacheReady(textPaint)
     var x = 0f
     for (c in words) {
-        x += resolveCharWidth(c, textPaint)
+        x += textMeasurer.measureChar(c)
     }
     val char = TextChar(words, padding, x + padding)
     char.sentenceIndex = currentSentence
@@ -246,7 +178,6 @@ private fun getCharsNormal(
             currentSentence++
         }
     }
-    perfGetCharsNormalTime += System.nanoTime() - start
     return listOf(char)
 }
 

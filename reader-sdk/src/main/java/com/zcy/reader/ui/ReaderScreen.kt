@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -105,7 +106,7 @@ private fun VerticalChapterReader(
         launch { if (idx < chapters.lastIndex) viewModel.getOrLoadTextLines(chapters[idx + 1].id, textConfig, paint) }
     }
 
-    LazyColumn(state = listState,
+    LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()
         ) {
         itemsIndexed(
             items = chapters,
@@ -137,7 +138,7 @@ private fun ChapterContent(
         textLines = viewModel.getOrLoadTextLines(key, textConfig, paint)
     }
 
-    Column {
+    Column(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
         // 章节标题
         Text(
             text = title,
@@ -145,7 +146,7 @@ private fun ChapterContent(
             modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp)
         )
 
-        if (textLines != null) {
+        if (!textLines.isNullOrEmpty()) {
             PageWithGesture(textLines = textLines!!)
         } else {
             val screenHeightDp = LocalConfiguration.current.screenHeightDp + 120

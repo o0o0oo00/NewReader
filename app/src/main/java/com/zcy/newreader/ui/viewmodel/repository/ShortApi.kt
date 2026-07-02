@@ -30,7 +30,7 @@ class ShortApi {
     suspend fun getContents(chapterId: String): BookChapter {
         println("请求 $chapterId")
         delay(1000)
-        return BookChapter(chapterId, "标题$chapterId", "$string".repeat(10))
+        return BookChapter(chapterId, "标题$chapterId", "$string".repeat(1))
     }
 
     suspend fun getCampaigns(): List<String> {

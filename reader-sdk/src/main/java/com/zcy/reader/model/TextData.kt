@@ -1,7 +1,19 @@
 package com.zcy.reader.model
 
-import android.graphics.RectF
 import java.io.Serializable
+
+/**
+ * 平台无关的矩形，替代 android.graphics.RectF
+ */
+data class FloatRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+) : Serializable {
+    fun width() = right - left
+    fun height() = bottom - top
+}
 
 interface Line {
     val top: Int
@@ -19,7 +31,7 @@ data class TextLine(
     val baseLine: Float,
     val paragraphIndex: Int,
     var paragraphComment: ParagraphComment? = null,
-    var bubbleRect: RectF? = null,
+    var bubbleRect: FloatRect? = null,
     val index: Int = 0,
 ) : Line {
     fun containsY(y: Int): Boolean {

@@ -11,6 +11,9 @@ import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderEvent
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.SelectionInfo
+import com.zcy.reader.engine.AndroidScreenInfoProvider
+import com.zcy.reader.engine.AndroidTextMeasurer
+import com.zcy.reader.engine.ScreenInfoProvider
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.splitChapter
 import com.zcy.reader.model.Chapter
@@ -34,12 +37,27 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     var config: ReaderConfig by mutableStateOf(ReaderConfig())
         private set
 
+    /** 屏幕信息提供者 */
+    private val screenInfo: ScreenInfoProvider = AndroidScreenInfoProvider(application)
+
+    /** 字符宽度测量器（带缓存，复用实例） */
+    private var textMeasurer: AndroidTextMeasurer? = null
+
+    private fun getTextMeasurer(paint: TextPaint): AndroidTextMeasurer {
+        val existing = textMeasurer
+        if (existing != null) return existing
+        val new = AndroidTextMeasurer(paint)
+        textMeasurer = new
+        return new
+    }
+
     /** 非挂起：查询排版缓存中是否有该章节的数据 */
     fun getCachedTextLines(chapterId: String): List<TextLine>? = textLineCache[chapterId]
 
     fun updateConfig(newConfig: ReaderConfig) {
         config = newConfig
         textLineCache.clear()  // 排版配置变了，清除排版缓存
+        textMeasurer = null    // 字号可能变了，重建测量器
     }
 
     // ── 弹窗 ──
@@ -133,8 +151,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
         // 排版（带上段评/句评数据）
         val chapterObj = chapters.firstOrNull { it.id == cid }
+        val measurer = getTextMeasurer(paint)
         val lines = createTextLines(
-            content.splitChapter(), textConfig, paint,
+            content.splitChapter(), textConfig, screenInfo, measurer,
             paragraphCommentInfo = chapterObj?.paragraphCommentInfo ?: emptyList(),
             commentedSentenceIndices = chapterObj?.commentedSentenceIndices ?: emptySet(),
         )
