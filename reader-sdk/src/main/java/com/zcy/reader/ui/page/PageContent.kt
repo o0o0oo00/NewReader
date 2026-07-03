@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -45,19 +44,9 @@ fun PageWithGesture(
 
     val longPressAction = LocalReaderConfig.current.longPressAction
     val readerViewModel = viewModel<ReaderViewModel>()
+    val totalHeight = totalHeightPx.pxToDp().dp
 
-    // Compose Constraints 用位域打包 height，最大只能表示 262142px
-    // 超过此值会触发 IllegalArgumentException
-//    val maxHeightPx = 262_142
-//    val clampedHeight = totalHeightPx.coerceAtMost(maxHeightPx)
-//    val totalHeight = clampedHeight.pxToDp().dp
-
-    val height = totalHeightPx.pxToDp().dp
-    println("PageWithGesture height:$height")
-    Box(modifier = modifier
-        .fillMaxWidth()
-        .heightIn(max = height)  // 防止无限增长
-        ) {
+    Box(modifier = modifier.height(totalHeight)) {
         // 选中背景层
         Canvas(
             modifier = Modifier

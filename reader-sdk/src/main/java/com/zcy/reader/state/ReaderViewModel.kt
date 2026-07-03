@@ -4,6 +4,7 @@ import android.app.Application
 import android.text.TextPaint
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -13,12 +14,20 @@ import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.SelectionInfo
 import com.zcy.reader.engine.AndroidScreenInfoProvider
 import com.zcy.reader.engine.AndroidTextMeasurer
+import com.zcy.reader.engine.PageInfo
+import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.ScreenInfoProvider
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.splitChapter
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.model.TextLine
+
+/** 单个章节的可观察状态包装 */
+class ChapterHolder(val chapter: Chapter) {
+    /** emptyList = 未加载；非空 = 已加载。仅由 getOrLoadPages 写入。 */
+    var pages: List<PageInfo> by mutableStateOf(emptyList())
+}
 
 /**
  * 阅读器 ViewModel
@@ -51,13 +60,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         return new
     }
 
-    /** 非挂起：查询排版缓存中是否有该章节的数据 */
-    fun getCachedTextLines(chapterId: String): List<TextLine>? = textLineCache[chapterId]
-
     fun updateConfig(newConfig: ReaderConfig) {
         config = newConfig
-        textLineCache.clear()  // 排版配置变了，清除排版缓存
-        textMeasurer = null    // 字号可能变了，重建测量器
+        for (holder in chapterHolders) {
+            holder.pages = emptyList()
+        }
+        textMeasurer = null     // 字号可能变了，重建测量器
     }
 
     // ── 弹窗 ──
@@ -74,16 +82,92 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private var chapters: List<Chapter> = emptyList()
     private var contentLoader: ChapterContentLoader? = null
 
+    /** 章节可观察状态（渲染层直接订阅此列表即可获得 UI 更新） */
+    val chapterHolders = mutableStateListOf<ChapterHolder>()
+
     /** 文本 LRU 缓存：章节 id → 正文 */
     private val contentCache = object : LinkedHashMap<String, String>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
             size > MAX_CACHE
     }
 
-    /** 排版 LRU 缓存：章节 id → TextLine[]（config 变更时清空） */
-    private val textLineCache = object : LinkedHashMap<String, List<TextLine>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<TextLine>>?): Boolean =
-            size > MAX_CACHE
+    /** 获取缓存中的分页结果（不触发加载）。从 chapterHolders 读取。 */
+    fun getCachedPages(chapterId: String): List<PageInfo>? {
+        val idx = chapterHolders.indexOfFirst { it.chapter.id == chapterId }
+        if (idx < 0) return null
+        val pages = chapterHolders[idx].pages
+        return pages.ifEmpty { null }
+    }
+
+    /**
+     * 获取指定章节的分页结果。
+     * 缓存命中直接返回；否则走 加载正文→排版→分页 链路并缓存。
+     * 竖滑和横滑两模式共享此入口。
+     */
+    suspend fun getOrLoadPages(
+        chapterId: String,
+        textConfig: ReaderTextConfig,
+        paint: TextPaint,
+        screenHeightPx: Int,
+        topPadding: Int = 0,
+        bottomPadding: Int = 0,
+        firstPageTopPadding: Int = 0,
+    ): List<PageInfo> {
+        // 找 holder（同时提供 chapter 元数据）
+        val idx = chapterHolders.indexOfFirst { it.chapter.id == chapterId }
+        if (idx < 0) return emptyList()
+        val holder = chapterHolders[idx]
+
+        // 缓存命中
+        if (holder.pages.isNotEmpty()) {
+            println("⌲ getOrLoadPages: chapterId=$chapterId → HIT (${holder.pages.size} pages)")
+            return holder.pages
+        }
+        println("⌲ getOrLoadPages: chapterId=$chapterId → MISS, loading...")
+
+        // ── 加载正文（命中 contentCache 则跳过网络） ──
+        val content: String
+        val contentFromCache = contentCache[chapterId]
+        if (contentFromCache != null) {
+            content = contentFromCache
+            println("  contentCache HIT (${content.length} chars)")
+        } else {
+            println("  contentCache MISS → contentLoader.load start")
+            val loaded = contentLoader?.load(chapterId)
+            val c = loaded?.content ?: ""
+            contentCache[chapterId] = c
+            content = c
+            println("  contentLoader.load done → ${content.length} chars")
+        }
+
+        // ── 排版 ──
+        val measurer = getTextMeasurer(paint)
+        println("  createTextLines start (${content.length} chars)")
+        val lines = createTextLines(
+            content.splitChapter(), textConfig, screenInfo, measurer,
+            paragraphCommentInfo = holder.chapter.paragraphCommentInfo ?: emptyList(),
+            commentedSentenceIndices = holder.chapter.commentedSentenceIndices ?: emptySet(),
+        )
+        println("  createTextLines → ${lines.size} lines")
+
+        // ── 分页 ──
+        val pages = PageSplitEngine.splitToPages(
+            lines, screenHeightPx,
+            topPadding, bottomPadding, firstPageTopPadding
+        )
+        println("  splitToPages → ${pages.size} pages")
+
+        // ── 写入可观察状态 → 自动触发 UI 重组 ──
+        holder.pages = pages
+        println("  chapterHolders[$idx].pages = ${pages.size} → recomposition triggered")
+        return pages
+    }
+
+    /** 非挂起：查询分页缓存中是否有该章节的数据 */
+    fun getCachedTextLines(chapterId: String): List<TextLine>? {
+        val idx = chapterHolders.indexOfFirst { it.chapter.id == chapterId }
+        if (idx < 0) return null
+        return chapterHolders[idx].pages.firstOrNull()?.lines
     }
 
     /** 统一事件回调（由主工程设置） */
@@ -111,53 +195,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     fun initChapters(metaList: List<Chapter>, loader: ChapterContentLoader) {
         chapters = metaList
         contentLoader = loader
-    }
-
-    /**
-     * 获取指定章节的排版结果。
-     * 命中缓存直接返回，否则异步加载 + 排版后缓存。
-     * 线程安全（从协程调用）。
-     */
-    suspend fun getOrLoadTextLines(
-        chapterId: String,
-        textConfig: ReaderTextConfig,
-        paint: TextPaint,
-    ): List<TextLine> {
-        val chapter = chapters.firstOrNull { it.id == chapterId }
-            ?: return emptyList()
-
-        // 排版缓存命中
-        val cid = chapter.id
-        val textLines = textLineCache[cid]
-        if (textLines != null) {
-            println("排版缓存命中：$cid")
-            return textLines
-        }else {
-            println("排版缓存未命中：$cid")
-        }
-
-        // 文本缓存命中
-        var content = contentCache[cid]
-
-        if (content == null) {
-            val loaded = contentLoader?.load(cid)
-            val c = loaded?.content ?: ""
-            contentCache[cid] = c
-            content = c
-            println("文本缓存未命中：$cid")
-        } else {
-            println("文本缓存命中：$cid")
-        }
-
-        // 排版（带上段评/句评数据）
-        val chapterObj = chapters.firstOrNull { it.id == cid }
-        val measurer = getTextMeasurer(paint)
-        val lines = createTextLines(
-            content.splitChapter(), textConfig, screenInfo, measurer,
-            paragraphCommentInfo = chapterObj?.paragraphCommentInfo ?: emptyList(),
-            commentedSentenceIndices = chapterObj?.commentedSentenceIndices ?: emptySet(),
-        )
-        textLineCache[cid] = lines
-        return lines
+        chapterHolders.clear()
+        chapterHolders.addAll(metaList.map { ChapterHolder(it) })
     }
 }

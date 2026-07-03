@@ -9,7 +9,13 @@ data class PageInfo(
     val pageCount: Int,
     val startLineGlobalIndex: Int,
     val endLineGlobalIndex: Int,
-)
+) {
+    companion object {
+        fun newEmpty(): PageInfo {
+            return PageInfo(emptyList(), 0, 0, 0, 0)
+        }
+    }
+}
 
 object PageSplitEngine {
 
