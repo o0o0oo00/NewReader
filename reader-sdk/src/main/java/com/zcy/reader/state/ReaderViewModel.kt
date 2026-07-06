@@ -22,6 +22,9 @@ import com.zcy.reader.engine.splitChapter
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.model.TextLine
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** 单个章节的可观察状态包装 */
 class ChapterHolder(val chapter: Chapter) {
@@ -45,6 +48,18 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     var config: ReaderConfig by mutableStateOf(ReaderConfig())
         private set
+
+    // ── 布局参数（由 ReaderContent 每帧同步，reader 内部读取） ──
+
+    var layoutTextConfig: ReaderTextConfig? = null
+    var layoutPaint: TextPaint? = null
+    var layoutScreenHeightPx: Int = 0
+
+    fun setLayoutParams(textConfig: ReaderTextConfig, paint: TextPaint, screenHeightPx: Int) {
+        layoutTextConfig = textConfig
+        layoutPaint = paint
+        layoutScreenHeightPx = screenHeightPx
+    }
 
     /** 屏幕信息提供者 */
     private val screenInfo: ScreenInfoProvider = AndroidScreenInfoProvider(application)
@@ -170,6 +185,65 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         return chapterHolders[idx].pages.firstOrNull()?.lines
     }
 
+    /**
+     * 统一加载入口：加载第 [cid] 章及其相邻章节。
+     *
+     * - 当前章：等待加载完成
+     * - 上一章：等待加载完成（与当前章并行）
+     * - 下一章：异步预加载（fire-and-forget）
+     *
+     * 布局参数（textConfig/paint/screenHeightPx）从 ViewModel 存储字段读取，
+     * 由 ReaderContent 通过 setLayoutParams() 每帧同步。
+     */
+    suspend fun loadChapterNeighborhood(
+        cid: Int,
+        topPadding: Int = 0,
+        bottomPadding: Int = 0,
+        firstPageTopPadding: Int = 0,
+    ) {
+        if (cid !in chapterHolders.indices) return
+        val tc = layoutTextConfig ?: return
+        val p = layoutPaint ?: return
+        val sh = layoutScreenHeightPx
+
+        coroutineScope {
+                val current = async {
+                getOrLoadPages(
+                    chapterId = chapterHolders[cid].chapter.id,
+                    textConfig = tc, paint = p, screenHeightPx = sh,
+                    topPadding = topPadding, bottomPadding = bottomPadding, firstPageTopPadding = firstPageTopPadding,
+                )
+            }
+            val prev = if (cid > 0) async {
+                getOrLoadPages(
+                    chapterId = chapterHolders[cid - 1].chapter.id,
+                    textConfig = tc, paint = p, screenHeightPx = sh,
+                    topPadding = topPadding, bottomPadding = bottomPadding, firstPageTopPadding = firstPageTopPadding,
+                )
+            } else null
+
+            println("⌲ loadChapterNeighborhood: cid=$cid current+prev loading...")
+            val currentPages = current.await()
+            println("  current[$cid]: ${currentPages.size} pages ready")
+            if (prev != null) {
+                val prevPages = prev.await()
+                println("  prev[${cid - 1}]: ${prevPages.size} pages ready")
+            }
+
+            // 下一章异步预加载
+            if (cid + 1 < chapterHolders.size) {
+                launch {
+                    val nextPages = getOrLoadPages(
+                        chapterId = chapterHolders[cid + 1].chapter.id,
+                        textConfig = tc, paint = p, screenHeightPx = sh,
+                        topPadding = topPadding, bottomPadding = bottomPadding, firstPageTopPadding = firstPageTopPadding,
+                    )
+                    println("  next[${cid + 1}]: ${nextPages.size} pages preloaded")
+                }
+            }
+        }
+    }
+
     /** 统一事件回调（由主工程设置） */
     var onEvent: ((ReaderEvent) -> Unit)? = null
 
@@ -188,8 +262,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     val totalChapters: Int get() = chapters.size
 
+    var seekToIndex by mutableIntStateOf(-1)
     fun switchChapter(index: Int) {
-        currentChapterIndex = index.coerceIn(0, chapters.lastIndex.coerceAtLeast(0))
+        seekToIndex = index.coerceIn(0, chapters.lastIndex.coerceAtLeast(0))
     }
 
     fun initChapters(metaList: List<Chapter>, loader: ChapterContentLoader) {

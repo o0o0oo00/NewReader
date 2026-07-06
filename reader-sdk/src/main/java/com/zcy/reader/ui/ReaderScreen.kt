@@ -13,16 +13,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReadingMode
-import com.zcy.reader.engine.PageInfo
 import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
@@ -31,7 +31,9 @@ import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 import com.zcy.reader.state.ReaderViewModel
 import com.zcy.reader.ui.page.PageWithGesture
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 // ── 主入口 ──
 
@@ -45,7 +47,7 @@ fun ReaderScreen(
     viewModel.initChapters(chapters, chapterLoader)
     NewReaderTheme(viewModel.config) {
         Box(modifier = modifier) {
-            ReaderContent(chapters)
+            ReaderContent(chapters, viewModel)
 
             if (viewModel.settingState()) {
                 ReaderSettingsPanel()
@@ -59,13 +61,18 @@ fun ReaderScreen(
 @Composable
 private fun ReaderContent(
     chapters: List<Chapter>,
+    viewModel: ReaderViewModel,
 ) {
-    val config = LocalReaderConfig.current
+    viewModel.setLayoutParams(
+        textConfig = LocalReaderConfig.current.textConfig,
+        paint = LocalReaderPaint.current,
+        screenHeightPx = LocalConfiguration.current.screenHeightDp.dpToPx(),
+    )
 
-    if (config.readingMode == ReadingMode.VERTICAL_SCROLL) {
+    if (LocalReaderConfig.current.readingMode == ReadingMode.VERTICAL_SCROLL) {
         VerticalChapterReader(chapters)
     } else {
-        MergedPageReader(chapters)
+        HorizontalChapterReader(chapters)
     }
 }
 
@@ -86,36 +93,44 @@ private fun chapterTitleItemIndex(targetCi: Int, holders: List<ChapterHolder>): 
     return index
 }
 
+/** 反向映射：LazyColumn item 索引 → 所属的章节索引 */
+private fun chapterIndexAtItemIndex(itemIndex: Int, holders: List<ChapterHolder>): Int {
+    var accumulated = 0
+    for (ci in holders.indices) {
+        val itemCount = 1 + holders[ci].pages.size.coerceAtLeast(1)
+        if (itemIndex < accumulated + itemCount) return ci
+        accumulated += itemCount
+    }
+    return holders.lastIndex
+}
+
 @Composable
 private fun VerticalChapterReader(
     chapters: List<Chapter>,
 ) {
     val viewModel: ReaderViewModel = viewModel()
-    val paint = LocalReaderPaint.current
-    val textConfig = LocalReaderConfig.current.textConfig
-    val screenHeightPx = LocalConfiguration.current.screenHeightDp.dpToPx()
     val listState = rememberLazyListState()
+    val seekTarget = viewModel.seekToIndex
 
-    // 当前章节发生变化时：跳转到标题位置 → 加载分页
-    LaunchedEffect(viewModel.currentChapterIndex, textConfig) {
-        val cur = viewModel.currentChapterIndex
-        if (cur !in chapters.indices) return@LaunchedEffect
+    // Seek 桥梁：seekToIndex 变化时更新滚动目标
 
-        println("⌲ VerticalChapterReader: LaunchedEffect ci=$cur id=${chapters[cur].id}")
+    println("VerticalChapterReader recompose ")
+    LaunchedEffect(seekTarget) {
+        if (seekTarget in chapters.indices) {
+            println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
+            listState.scrollToItem(chapterTitleItemIndex(seekTarget, viewModel.chapterHolders))
+        }
+    }
 
-        // 1) 用当前 chapterHolders 算出正确位置（未加载时 pages.size=0 → coerceAtLeast(1)）再跳转
-        val targetItem = chapterTitleItemIndex(cur, viewModel.chapterHolders)
-        listState.scrollToItem(targetItem)
-        println("  scrollToItem($targetItem) done")
-
-        // 2) 加载排版并分页，holder.pages 更新后自动触发重组
-        val pages = viewModel.getOrLoadPages(
-            chapterId = chapters[cur].id,
-            textConfig = textConfig,
-            paint = paint,
-            screenHeightPx = screenHeightPx,
-        )
-        println("  getOrLoadPages → ${pages.size} pages")
+    // ② 加载（唯一触发源）—— 可见章节变化时自动触发
+    LaunchedEffect(Unit) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .map { itemIdx -> chapterIndexAtItemIndex(itemIdx, viewModel.chapterHolders) }
+            .distinctUntilChanged()
+            .collectLatest { chapterIdx ->
+                println("⌲ VerticalChapterReader: load chapter[$chapterIdx]")
+                viewModel.loadChapterNeighborhood(cid = chapterIdx)
+            }
     }
 
     LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
@@ -131,7 +146,7 @@ private fun VerticalChapterReader(
                 )
             }
 
-            // 内容区域：已加载则渲染页面，未加载则不渲染（只有标题）
+            // 内容区域：已加载则渲染页面，未加载则显示加载占位（纯渲染，不含加载逻辑）
             val pages = holder.pages
             if (pages.isNotEmpty()) {
                 println("  chapter[$ci]: ${pages.size} pages")
@@ -140,83 +155,91 @@ private fun VerticalChapterReader(
                         PageWithGesture(textLines = pageInfo.lines)
                     }
                 }
+            } else {
+                item(key = "loading_${holder.chapter.id}") {
+                    val screenHeightDp = LocalConfiguration.current.screenHeightDp + 120
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(screenHeightDp.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = holder.chapter.title,
+                            style = MaterialTheme.typography.headlineLarge,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 // ════════════════════════════════════════════
-// 横滑模式：合并分页，动态增长
+// 横滑模式：从 chapterHolders 派生扁平页
 // ════════════════════════════════════════════
 
+/** 反向映射：HorizontalPager page 索引 → 所属的章节索引（与 chapterIndexAtItemIndex 一致的思想） */
+private fun chapterIndexAtPage(page: Int, holders: List<ChapterHolder>): Int {
+    var accumulated = 0
+    for (ci in holders.indices) {
+        val pageCount = holders[ci].pages.size
+        if (page < accumulated + pageCount) return ci
+        accumulated += pageCount
+    }
+    return holders.lastIndex
+}
+
+/** 计算第 [targetCi] 章在 allPages 中的起始页索引 */
+private fun chapterStartPage(targetCi: Int, holders: List<ChapterHolder>): Int {
+    var page = 0
+    for (ci in 0 until targetCi) {
+        page += holders[ci].pages.size
+    }
+    return page
+}
+
 @Composable
-private fun MergedPageReader(
+private fun HorizontalChapterReader(
     chapters: List<Chapter>,
 ) {
-    val config = LocalReaderConfig.current
-    val textPaint = LocalReaderPaint.current
-    val textConfig = config.textConfig
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
-    val screenHeightPx = screenHeightDp.dpToPx()
-
     val viewModel: ReaderViewModel = viewModel()
-    val allPages = remember { mutableStateListOf<PageInfo>() }
-    val loadedUpTo = remember { mutableIntStateOf(-1) }
-    val chapterToLoad = remember { mutableIntStateOf(0) }
-    // 记录每章的起始页索引（用于显示章标题）
-    val chapterStartPages = remember { mutableListOf<Int>() }
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
 
-    // 加载指定章节 → 从 ViewModel 取排版 → 分页 → 追加到 allPages
-    LaunchedEffect(chapterToLoad.intValue) {
-        val idx = chapterToLoad.intValue
-        if (idx < 0 || idx >= chapters.size) return@LaunchedEffect
-
-        println("▶ 横滑加载 idx=$idx")
-        try {
-            val chapter = chapters[idx]
-            val pages = viewModel.getOrLoadPages(
-                chapterId = chapter.id,
-                textConfig = textConfig,
-                paint = textPaint,
-                screenHeightPx = screenHeightPx,
-                topPadding = 40,
-                bottomPadding = 40,
-                firstPageTopPadding = 60.dpToPx(),  // 标题预留高度
-            )
-            chapterStartPages.add(allPages.size)  // 记录新章的起始页
-            allPages.addAll(pages)
-            loadedUpTo.intValue = idx
-            println("✓ 横滑完成 idx=$idx pages=${pages.size}")
-        } catch (e: Exception) {
-            println("✕ 横滑异常 idx=$idx: ${e.message}")
-        } finally {
-            if (!isActive) {
-                println("✕ 横滑取消 idx=$idx")
-            } else {
-                println("✕ 横滑结束 idx=$idx")
-            }
-        }
+    // 从 chapterHolders 派生扁平页列表（响应式）
+    val allPages by remember {
+        derivedStateOf { viewModel.chapterHolders.flatMap { it.pages } }
     }
-
-    // 初始加载第 0 章
-    LaunchedEffect(Unit) { chapterToLoad.intValue = 0 }
 
     val pagerState = rememberPagerState(pageCount = { allPages.size })
 
-    // 跟随 SeekBar 跳转章节
-    LaunchedEffect(viewModel.currentChapterIndex) {
-        val targetPage = chapterStartPages.getOrNull(viewModel.currentChapterIndex)
-        if (targetPage != null && targetPage != pagerState.currentPage) {
+    // ① Seek 跳转：先加载确保页面存在，再滚动
+    LaunchedEffect(viewModel.seekToIndex) {
+        val target = viewModel.seekToIndex
+        if (target !in chapters.indices) return@LaunchedEffect
+        if (viewModel.chapterHolders[target].pages.isEmpty()) {
+            viewModel.loadChapterNeighborhood(cid = target)
+        }
+        val targetPage = chapterStartPage(target, viewModel.chapterHolders)
+        if (targetPage < allPages.size && targetPage != pagerState.currentPage) {
             pagerState.scrollToPage(targetPage)
         }
     }
 
-    // 剩余 3 页时预加载下一章
-    LaunchedEffect(pagerState.currentPage) {
-        val currentLoaded = loadedUpTo.intValue
-        if (currentLoaded >= 0 && allPages.size - pagerState.currentPage <= 3) {
-            chapterToLoad.intValue = currentLoaded + 1
+    // ② 初始 + 预加载（唯一加载触发）：章节变化时自动加载
+    LaunchedEffect(Unit) {
+        viewModel.loadChapterNeighborhood(cid = 0)
+
+        snapshotFlow {
+            val cur = chapterIndexAtPage(pagerState.currentPage, viewModel.chapterHolders)
+            (cur + 1).coerceAtMost(viewModel.chapterHolders.lastIndex)
         }
+            .distinctUntilChanged()
+            .collectLatest { chapterIdx ->
+                if (chapterIdx in viewModel.chapterHolders.indices) {
+                    viewModel.loadChapterNeighborhood(cid = chapterIdx)
+                }
+            }
     }
 
     HorizontalPager(
@@ -231,9 +254,9 @@ private fun MergedPageReader(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopStart
         ) {
-            // 判断当前页是不是某章的第一页
-            val chapterIdx = chapterStartPages.indexOfLast { it <= page }
-            val isFirstPage = chapterIdx >= 0 && chapterStartPages[chapterIdx] == page
+            val chapterIdx = chapterIndexAtPage(page, viewModel.chapterHolders)
+            val chapterStart = chapterStartPage(chapterIdx, viewModel.chapterHolders)
+            val isFirstPage = chapterStart == page
             if (isFirstPage) {
                 Text(
                     text = chapters[chapterIdx].title,

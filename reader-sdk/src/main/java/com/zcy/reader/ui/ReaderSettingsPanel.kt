@@ -76,7 +76,7 @@ fun BoxScope.ReaderSettingsPanel() {
         if (viewModel.totalChapters > 1) {
             ChapterSliderSection(
                 totalChapters = viewModel.totalChapters,
-                currentChapter = viewModel.currentChapterIndex,
+                currentChapter = viewModel.seekToIndex,
                 onChapterSelected = { viewModel.switchChapter(it) }
             )
             HorizontalDivider(
