@@ -123,15 +123,15 @@ private fun VerticalChapterReader(
     // Seek 桥梁：seekToIndex 变化时更新滚动目标
 
     println("VerticalChapterReader recompose ")
+    // Seek：滚动到目标章节（snapshotFlow 负责更新标题和加载）
     LaunchedEffect(seekTarget) {
         if (seekTarget in chapters.indices) {
             println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
-            viewModel.currentChapterTitle = chapters[seekTarget].title
             listState.scrollToItem(chapterFirstItemIndex(seekTarget, viewModel.chapterHolders))
         }
     }
 
-    // ② 加载（唯一触发源）—— 可见章节变化时自动触发
+    // 加载（唯一触发源）—— 可见章节变化时自动触发
     LaunchedEffect(Unit) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .map { itemIdx -> chapterIndexAtItemIndex(itemIdx, viewModel.chapterHolders) }
@@ -190,15 +190,15 @@ private fun HorizontalPageReader(
     // Seek 桥梁：seekToIndex 变化时更新滚动目标
 
     println("HorizontalPageReader recompose ")
+    // Seek：滚动到目标章节（snapshotFlow 负责更新标题和加载）
     LaunchedEffect(seekTarget) {
         if (seekTarget in chapters.indices) {
             println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
-            viewModel.currentChapterTitle = chapters[seekTarget].title
             listState.scrollToItem(chapterFirstItemIndex(seekTarget, viewModel.chapterHolders))
         }
     }
 
-    // ② 加载（唯一触发源）—— 可见章节变化时自动触发
+    // 加载（唯一触发源）—— 可见章节变化时自动触发
     LaunchedEffect(Unit) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .map { itemIdx -> chapterIndexAtItemIndex(itemIdx, viewModel.chapterHolders) }
