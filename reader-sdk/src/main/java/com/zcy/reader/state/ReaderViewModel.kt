@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import com.zcy.reader.config.ReaderConfig
-import com.zcy.reader.config.ReaderEvent
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.SelectionInfo
 import com.zcy.reader.engine.AndroidScreenInfoProvider
@@ -19,6 +18,7 @@ import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.ScreenInfoProvider
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.splitChapter
+import com.zcy.reader.event.ReaderEvent
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.model.TextLine
@@ -95,6 +95,14 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun settingState() = isShowSettings
+
+    // ── 工具栏 ──
+
+    var showBars by mutableStateOf(true)
+        private set
+    fun toggleBars() {
+        showBars = !showBars
+    }
 
     // ── 章节管理 ──
 
@@ -263,6 +271,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     /** 当前章节索引（用于 SeekBar 跳转） */
     var currentChapterIndex by mutableIntStateOf(0)
         private set
+
+    /** 当前章节标题，由 ReaderScreen 滚动时更新，供模板 topBar 使用 */
+    var currentChapterTitle: String by mutableStateOf("")
 
     val totalChapters: Int get() = chapters.size
 

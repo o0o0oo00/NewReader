@@ -126,6 +126,7 @@ private fun VerticalChapterReader(
     LaunchedEffect(seekTarget) {
         if (seekTarget in chapters.indices) {
             println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
+            viewModel.currentChapterTitle = chapters[seekTarget].title
             listState.scrollToItem(chapterFirstItemIndex(seekTarget, viewModel.chapterHolders))
         }
     }
@@ -137,6 +138,7 @@ private fun VerticalChapterReader(
             .distinctUntilChanged()
             .collectLatest { chapterIdx ->
                 println("⌲ VerticalChapterReader: load chapter[$chapterIdx]")
+                viewModel.currentChapterTitle = chapters[chapterIdx].title
                 viewModel.loadChapterNeighborhood(cid = chapterIdx)
             }
     }
@@ -191,6 +193,7 @@ private fun HorizontalPageReader(
     LaunchedEffect(seekTarget) {
         if (seekTarget in chapters.indices) {
             println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
+            viewModel.currentChapterTitle = chapters[seekTarget].title
             listState.scrollToItem(chapterFirstItemIndex(seekTarget, viewModel.chapterHolders))
         }
     }
@@ -202,6 +205,7 @@ private fun HorizontalPageReader(
             .distinctUntilChanged()
             .collectLatest { chapterIdx ->
                 println("⌲ HorizontalPageReader: load chapter[$chapterIdx]")
+                viewModel.currentChapterTitle = chapters[chapterIdx].title
                 viewModel.loadChapterNeighborhood(cid = chapterIdx)
             }
     }

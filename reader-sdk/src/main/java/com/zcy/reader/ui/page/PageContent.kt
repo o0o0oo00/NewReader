@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.LongPressAction
-import com.zcy.reader.config.ReaderEvent
+import com.zcy.reader.event.ReaderEvent
 import com.zcy.reader.config.SelectionInfo
 import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.engine.pxToDp
