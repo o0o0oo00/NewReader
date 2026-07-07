@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         val chapterLoader = AppChapterLoader(shortViewModel.repository)
         val chapters = (1..10000).map { index ->
             Chapter(
-                id = "cid$index",
+                id = "${index + 10000}",
                 title = "滕王阁序第${index}章",
                 index = index,
                 paragraphCommentInfo = listOf(

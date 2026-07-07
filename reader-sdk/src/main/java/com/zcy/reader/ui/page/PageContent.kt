@@ -3,10 +3,15 @@ package com.zcy.reader.ui.page
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -18,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.LongPressAction
@@ -33,6 +39,7 @@ import com.zcy.reader.state.ReaderViewModel
 @Composable
 fun PageWithGesture(
     modifier: Modifier = Modifier,
+    chapterTitle: String? = null,
     textLines: List<TextLine>,
 ) {
     if (textLines.isEmpty()) return
@@ -45,29 +52,41 @@ fun PageWithGesture(
     val longPressAction = LocalReaderConfig.current.longPressAction
     val readerViewModel = viewModel<ReaderViewModel>()
     val totalHeight = totalHeightPx.pxToDp().dp
+    val sw = LocalConfiguration.current.screenWidthDp
 
-    Box(modifier = modifier.height(totalHeight)) {
-        // 选中背景层
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(0.dp, (-4).dp),
-            onDraw = {
-                drawBgRect(readerViewModel.selectedInfo, textLines, longPressAction)
-            }
-        )
-
-        // 文本层 + 手势
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pointerInput(textLines) {
-                    dispatcherPoint(textLines, readerViewModel)
-                }
-        ) {
-            PageContent(textLines = textLines)
+    Column(modifier = modifier.width(sw.dp)) {
+        chapterTitle?.also {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp)
+            )
         }
+        Box(modifier = Modifier.height(totalHeight).fillMaxWidth()) {
+            // 选中背景层
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(0.dp, (-4).dp),
+                onDraw = {
+                    drawBgRect(readerViewModel.selectedInfo, textLines, longPressAction)
+                }
+            )
+
+            // 文本层 + 手势
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(textLines) {
+                        dispatcherPoint(textLines, readerViewModel)
+                    }
+            ) {
+                PageContent(textLines = textLines)
+            }
+        }
+
     }
+
 }
 
 private suspend fun PointerInputScope.dispatcherPoint(

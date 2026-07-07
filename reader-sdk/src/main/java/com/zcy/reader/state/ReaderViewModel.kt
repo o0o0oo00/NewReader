@@ -76,11 +76,15 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateConfig(newConfig: ReaderConfig) {
+        val oldConfig = config
         config = newConfig
-        for (holder in chapterHolders) {
-            holder.pages = emptyList()
+        // 只有真正影响排版的参数变更时才清除缓存、重建测量器
+        if (oldConfig.textConfig != newConfig.textConfig || oldConfig.fontFamily != newConfig.fontFamily) {
+            for (holder in chapterHolders) {
+                holder.pages = emptyList()
+            }
+            textMeasurer = null
         }
-        textMeasurer = null     // 字号可能变了，重建测量器
     }
 
     // ── 弹窗 ──

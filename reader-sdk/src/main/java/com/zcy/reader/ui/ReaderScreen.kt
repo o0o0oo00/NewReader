@@ -1,11 +1,14 @@
 package com.zcy.reader.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -34,6 +37,7 @@ import com.zcy.reader.ui.page.PageWithGesture
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 
 // ── 主入口 ──
 
@@ -72,7 +76,7 @@ private fun ReaderContent(
     if (LocalReaderConfig.current.readingMode == ReadingMode.VERTICAL_SCROLL) {
         VerticalChapterReader(chapters)
     } else {
-        HorizontalChapterReader(chapters)
+        HorizontalPageReader(chapters)
     }
 }
 
@@ -81,23 +85,27 @@ private fun ReaderContent(
 // ════════════════════════════════════════════
 
 /**
- * 计算第 [targetCi] 章标题所在的 LazyColumn item 位置。
- * 每章贡献：1（标题）+ pageCount（未加载 = 1，已加载 = 实际页数）个 item。
+ * 计算第 [targetCi] 章第一篇 item 所在的 LazyColumn/LazyRow 位置。
+ * 每章贡献：未加载 = 1 个 placeholder，已加载 = 实际 pageCount 个 item。
  */
-private fun chapterTitleItemIndex(targetCi: Int, holders: List<ChapterHolder>): Int {
+private fun chapterFirstItemIndex(targetCi: Int, holders: List<ChapterHolder>): Int {
     var index = 0
     for (ci in 0 until targetCi) {
-        index += 1                                              // 标题
-        index += holders[ci].pages.size.coerceAtLeast(1)        // 内容（未加载=1，已加载=页数）
+        val holder = holders[ci]
+        val coerceAtLeast = holder.pages.size.coerceAtLeast(1)
+        index += coerceAtLeast
+        if (coerceAtLeast > 1) {
+            println("chapterFirstItemIndex cid:${holder.chapter.id} : ${holder.pages.size}")
+        }
     }
     return index
 }
 
-/** 反向映射：LazyColumn item 索引 → 所属的章节索引 */
+/** 反向映射：item 索引 → 所属的章节索引 */
 private fun chapterIndexAtItemIndex(itemIndex: Int, holders: List<ChapterHolder>): Int {
     var accumulated = 0
     for (ci in holders.indices) {
-        val itemCount = 1 + holders[ci].pages.size.coerceAtLeast(1)
+        val itemCount = holders[ci].pages.size.coerceAtLeast(1)
         if (itemIndex < accumulated + itemCount) return ci
         accumulated += itemCount
     }
@@ -118,7 +126,7 @@ private fun VerticalChapterReader(
     LaunchedEffect(seekTarget) {
         if (seekTarget in chapters.indices) {
             println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
-            listState.scrollToItem(chapterTitleItemIndex(seekTarget, viewModel.chapterHolders))
+            listState.scrollToItem(chapterFirstItemIndex(seekTarget, viewModel.chapterHolders))
         }
     }
 
@@ -137,22 +145,15 @@ private fun VerticalChapterReader(
         for (ci in chapters.indices) {
             val holder = viewModel.chapterHolders[ci]
 
-            // 章节标题：始终渲染，是 SeekBar 跳转的锚点
-            item(key = "title_${holder.chapter.id}") {
-                Text(
-                    text = holder.chapter.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp)
-                )
-            }
-
-            // 内容区域：已加载则渲染页面，未加载则显示加载占位（纯渲染，不含加载逻辑）
             val pages = holder.pages
             if (pages.isNotEmpty()) {
                 println("  chapter[$ci]: ${pages.size} pages")
                 pages.forEachIndexed { pageIdx, pageInfo ->
                     item(key = "page_${holder.chapter.id}_$pageIdx") {
-                        PageWithGesture(textLines = pageInfo.lines)
+                        PageWithGesture(
+                            chapterTitle = if (pageIdx == 0) holder.chapter.title else null,
+                            textLines = pageInfo.lines,
+                        )
                     }
                 }
             } else {
@@ -175,99 +176,72 @@ private fun VerticalChapterReader(
     }
 }
 
-// ════════════════════════════════════════════
-// 横滑模式：从 chapterHolders 派生扁平页
-// ════════════════════════════════════════════
-
-/** 反向映射：HorizontalPager page 索引 → 所属的章节索引（与 chapterIndexAtItemIndex 一致的思想） */
-private fun chapterIndexAtPage(page: Int, holders: List<ChapterHolder>): Int {
-    var accumulated = 0
-    for (ci in holders.indices) {
-        val pageCount = holders[ci].pages.size
-        if (page < accumulated + pageCount) return ci
-        accumulated += pageCount
-    }
-    return holders.lastIndex
-}
-
-/** 计算第 [targetCi] 章在 allPages 中的起始页索引 */
-private fun chapterStartPage(targetCi: Int, holders: List<ChapterHolder>): Int {
-    var page = 0
-    for (ci in 0 until targetCi) {
-        page += holders[ci].pages.size
-    }
-    return page
-}
-
 @Composable
-private fun HorizontalChapterReader(
+private fun HorizontalPageReader(
     chapters: List<Chapter>,
 ) {
     val viewModel: ReaderViewModel = viewModel()
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val listState = rememberLazyListState()
+    val snapBehavior = rememberSnapFlingBehavior(listState)
+    val seekTarget = viewModel.seekToIndex
 
-    // 从 chapterHolders 派生扁平页列表（响应式）
-    val allPages by remember {
-        derivedStateOf { viewModel.chapterHolders.flatMap { it.pages } }
-    }
+    // Seek 桥梁：seekToIndex 变化时更新滚动目标
 
-    val pagerState = rememberPagerState(pageCount = { allPages.size })
-
-    // ① Seek 跳转：先加载确保页面存在，再滚动
-    LaunchedEffect(viewModel.seekToIndex) {
-        val target = viewModel.seekToIndex
-        if (target !in chapters.indices) return@LaunchedEffect
-        if (viewModel.chapterHolders[target].pages.isEmpty()) {
-            viewModel.loadChapterNeighborhood(cid = target)
-        }
-        val targetPage = chapterStartPage(target, viewModel.chapterHolders)
-        if (targetPage < allPages.size && targetPage != pagerState.currentPage) {
-            pagerState.scrollToPage(targetPage)
+    println("HorizontalPageReader recompose ")
+    LaunchedEffect(seekTarget) {
+        if (seekTarget in chapters.indices) {
+            println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
+            listState.scrollToItem(chapterFirstItemIndex(seekTarget, viewModel.chapterHolders))
         }
     }
 
-    // ② 初始 + 预加载（唯一加载触发）：章节变化时自动加载
+    // ② 加载（唯一触发源）—— 可见章节变化时自动触发
     LaunchedEffect(Unit) {
-        viewModel.loadChapterNeighborhood(cid = 0)
-
-        snapshotFlow {
-            val cur = chapterIndexAtPage(pagerState.currentPage, viewModel.chapterHolders)
-            (cur + 1).coerceAtMost(viewModel.chapterHolders.lastIndex)
-        }
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .map { itemIdx -> chapterIndexAtItemIndex(itemIdx, viewModel.chapterHolders) }
             .distinctUntilChanged()
             .collectLatest { chapterIdx ->
-                if (chapterIdx in viewModel.chapterHolders.indices) {
-                    viewModel.loadChapterNeighborhood(cid = chapterIdx)
-                }
+                println("⌲ HorizontalPageReader: load chapter[$chapterIdx]")
+                viewModel.loadChapterNeighborhood(cid = chapterIdx)
             }
     }
 
-    HorizontalPager(
-        state = pagerState,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(screenHeightDp.dp),
-        beyondViewportPageCount = 3,
-    ) { page ->
-        val pageInfo = allPages.getOrNull(page) ?: return@HorizontalPager
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopStart
-        ) {
-            val chapterIdx = chapterIndexAtPage(page, viewModel.chapterHolders)
-            val chapterStart = chapterStartPage(chapterIdx, viewModel.chapterHolders)
-            val isFirstPage = chapterStart == page
-            if (isFirstPage) {
-                Text(
-                    text = chapters[chapterIdx].title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.padding(start = 16.dp, top = 24.dp)
-                )
+    LazyRow(
+        state = listState,
+        flingBehavior = snapBehavior,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        for (ci in chapters.indices) {
+            val holder = viewModel.chapterHolders[ci]
+
+            val pages = holder.pages
+            if (pages.isNotEmpty()) {
+                println("  chapter[$ci]: ${pages.size} pages")
+                pages.forEachIndexed { pageIdx, pageInfo ->
+                    item(key = "page_${holder.chapter.id}_$pageIdx") {
+                        PageWithGesture(
+                            chapterTitle = if (pageIdx == 0) holder.chapter.title else null,
+                            textLines = pageInfo.lines,
+                        )
+                    }
+                }
+            } else {
+                item(key = "loading_${holder.chapter.id}") {
+                    val screenHeightDp = LocalConfiguration.current.screenHeightDp + 120
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(screenHeightDp.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = holder.chapter.title,
+                            style = MaterialTheme.typography.headlineLarge,
+                        )
+                    }
+                }
             }
-            PageWithGesture(
-                textLines = pageInfo.lines,
-                modifier = if (isFirstPage) Modifier.padding(top = 60.dp) else Modifier
-            )
         }
     }
 }
+
