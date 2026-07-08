@@ -2,12 +2,16 @@ package com.zcy.reader.state
 
 import android.app.Application
 import android.text.TextPaint
+import android.view.Window
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.zcy.reader.config.LongPressAction
+import com.zcy.reader.config.PageFlipAnimation
 import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.config.SelectionInfo
@@ -26,45 +30,58 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
+/** 章节加载状态 */
+enum class ChapterLoadState { INIT, LOADING, DONE, ERROR }
+
 /** 单个章节的可观察状态包装 */
 class ChapterHolder(val chapter: Chapter) {
-    /** emptyList = 未加载；非空 = 已加载。仅由 getOrLoadPages 写入。 */
     var pages: List<PageInfo> by mutableStateOf(emptyList())
+    var loadState: ChapterLoadState by mutableStateOf(ChapterLoadState.INIT)
+    var errorMessage: String? by mutableStateOf(null)
 }
 
-/**
- * 阅读器 ViewModel
- * - 管理用户设置
- * - 管理章节内容缓存（文字 + 排版结果）
- */
 class ReaderViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
-        /** 最多缓存最近 10 章的排版结果 */
         private const val MAX_CACHE = 10
     }
+
+    val readerPrefs = ReaderPrefs(application)
 
     // ── 设置 ──
 
     var config: ReaderConfig by mutableStateOf(ReaderConfig())
         private set
 
-    // ── 布局参数（由 ReaderContent 每帧同步，reader 内部读取） ──
+    // ── 布局参数 ──
 
     var layoutTextConfig: ReaderTextConfig? = null
     var layoutPaint: TextPaint? = null
     var layoutScreenHeightPx: Int = 0
+    var layoutTopPaddingPx: Int = 0
+    var layoutBottomPaddingPx: Int = 0
 
-    fun setLayoutParams(textConfig: ReaderTextConfig, paint: TextPaint, screenHeightPx: Int) {
+    fun setLayoutParams(
+        textConfig: ReaderTextConfig,
+        paint: TextPaint,
+        screenHeightPx: Int,
+        topPaddingPx: Int = 0,
+        bottomPaddingPx: Int = 0,
+    ) {
+        val heightChanged = layoutScreenHeightPx != 0 && layoutScreenHeightPx != screenHeightPx
         layoutTextConfig = textConfig
         layoutPaint = paint
         layoutScreenHeightPx = screenHeightPx
+        layoutTopPaddingPx = topPaddingPx
+        layoutBottomPaddingPx = bottomPaddingPx
+        if (heightChanged && chapterHolders.isNotEmpty()) {
+            for (holder in chapterHolders) {
+                holder.pages = emptyList()
+            }
+        }
     }
 
-    /** 屏幕信息提供者 */
     private val screenInfo: ScreenInfoProvider = AndroidScreenInfoProvider(application)
-
-    /** 字符宽度测量器（带缓存，复用实例） */
     private var textMeasurer: AndroidTextMeasurer? = null
 
     private fun getTextMeasurer(paint: TextPaint): AndroidTextMeasurer {
@@ -78,13 +95,38 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     fun updateConfig(newConfig: ReaderConfig) {
         val oldConfig = config
         config = newConfig
-        // 只有真正影响排版的参数变更时才清除缓存、重建测量器
-        if (oldConfig.textConfig != newConfig.textConfig || oldConfig.fontFamily != newConfig.fontFamily) {
+        val layoutChanged = oldConfig.textConfig != newConfig.textConfig
+            || oldConfig.fontFamily != newConfig.fontFamily
+            || oldConfig.topFixedPaddingDp != newConfig.topFixedPaddingDp
+            || oldConfig.bottomAdPaddingDp != newConfig.bottomAdPaddingDp
+        if (layoutChanged) {
             for (holder in chapterHolders) {
                 holder.pages = emptyList()
             }
             textMeasurer = null
         }
+        viewModelScope.launch { readerPrefs.saveConfig(newConfig) }
+    }
+
+    // ── 亮度 ──
+
+    private var _window: Window? = null
+
+    fun attachWindow(window: Window) {
+        _window = window
+        applyBrightness()
+    }
+
+    fun applyBrightness() {
+        val w = _window ?: return
+        val attrs = w.attributes
+        attrs.screenBrightness = config.brightness.coerceIn(0.01f, 1f)
+        w.attributes = attrs
+    }
+
+    fun setBrightness(value: Float) {
+        updateConfig(config.copy(brightness = value.coerceIn(0.01f, 1f)))
+        applyBrightness()
     }
 
     // ── 弹窗 ──
@@ -93,15 +135,48 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleSettings() {
         isShowSettings = !isShowSettings
     }
-
     fun settingState() = isShowSettings
+
+    var showToc by mutableStateOf(false)
+        private set
+    fun toggleToc() { showToc = !showToc }
 
     // ── 工具栏 ──
 
     var showBars by mutableStateOf(true)
         private set
+
     fun toggleBars() {
         showBars = !showBars
+    }
+
+    // ── 阅读状态（持久化） ──
+
+    /** 当前显示的章节索引（用于 SeekBar / TOC） */
+    var currentChapterIndex by mutableIntStateOf(0)
+
+    var currentChapterTitle: String by mutableStateOf("")
+
+    /** 对应的 LazyList item 索引，用于进度恢复 */
+    var currentItemIndex: Int = 0
+
+    private var stateRestored = false
+
+    suspend fun restoreState(chaptersSize: Int) {
+        if (stateRestored) return
+        stateRestored = true
+        val savedConfig = readerPrefs.loadConfig()
+        config = savedConfig
+        applyBrightness()
+        val (ci, ii) = readerPrefs.loadPosition()
+        currentChapterIndex = ci.coerceIn(0, (chaptersSize - 1).coerceAtLeast(0))
+        currentItemIndex = ii
+    }
+
+    fun onChapterChanged(chapterIdx: Int, itemIdx: Int) {
+        currentChapterIndex = chapterIdx
+        currentItemIndex = itemIdx
+        viewModelScope.launch { readerPrefs.savePosition(chapterIdx, itemIdx) }
     }
 
     // ── 章节管理 ──
@@ -109,16 +184,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     private var chapters: List<Chapter> = emptyList()
     private var contentLoader: ChapterContentLoader? = null
 
-    /** 章节可观察状态（渲染层直接订阅此列表即可获得 UI 更新） */
     val chapterHolders = mutableStateListOf<ChapterHolder>()
 
-    /** 文本 LRU 缓存：章节 id → 正文 */
     private val contentCache = object : LinkedHashMap<String, String>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
             size > MAX_CACHE
     }
 
-    /** 获取缓存中的分页结果（不触发加载）。从 chapterHolders 读取。 */
     fun getCachedPages(chapterId: String): List<PageInfo>? {
         val idx = chapterHolders.indexOfFirst { it.chapter.id == chapterId }
         if (idx < 0) return null
@@ -126,11 +198,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         return pages.ifEmpty { null }
     }
 
-    /**
-     * 获取指定章节的分页结果。
-     * 缓存命中直接返回；否则走 加载正文→排版→分页 链路并缓存。
-     * 竖滑和横滑两模式共享此入口。
-     */
     suspend fun getOrLoadPages(
         chapterId: String,
         textConfig: ReaderTextConfig,
@@ -140,126 +207,111 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         bottomPadding: Int = 0,
         firstPageTopPadding: Int = 0,
     ): List<PageInfo> {
-        // 找 holder（同时提供 chapter 元数据）
         val idx = chapterHolders.indexOfFirst { it.chapter.id == chapterId }
         if (idx < 0) return emptyList()
         val holder = chapterHolders[idx]
 
-        // 缓存命中
-        if (holder.pages.isNotEmpty()) {
-            println("⌲ getOrLoadPages: chapterId=$chapterId → HIT (${holder.pages.size} pages)")
+        if (holder.loadState == ChapterLoadState.DONE && holder.pages.isNotEmpty()) {
             return holder.pages
         }
-        println("⌲ getOrLoadPages: chapterId=$chapterId → MISS, loading...")
 
-        // ── 加载正文（命中 contentCache 则跳过网络） ──
+        holder.loadState = ChapterLoadState.LOADING
+        holder.errorMessage = null
+
         val content: String
-        val contentFromCache = contentCache[chapterId]
-        if (contentFromCache != null) {
-            content = contentFromCache
-            println("  contentCache HIT (${content.length} chars)")
-        } else {
-            println("  contentCache MISS → contentLoader.load start")
-            val loaded = contentLoader?.load(chapterId)
-            val c = loaded?.content ?: ""
-            contentCache[chapterId] = c
-            content = c
-            println("  contentLoader.load done → ${content.length} chars")
+        try {
+            val contentFromCache = contentCache[chapterId]
+            if (contentFromCache != null) {
+                content = contentFromCache
+            } else {
+                val loaded = contentLoader?.load(chapterId)
+                val c = loaded?.content
+                if (c.isNullOrBlank()) {
+                    holder.loadState = ChapterLoadState.ERROR
+                    holder.errorMessage = "章节内容为空"
+                    return emptyList()
+                }
+                contentCache[chapterId] = c
+                content = c
+            }
+        } catch (e: Exception) {
+            holder.loadState = ChapterLoadState.ERROR
+            holder.errorMessage = e.message ?: "加载失败"
+            return emptyList()
         }
 
-        // ── 排版 ──
-        val measurer = getTextMeasurer(paint)
-        println("  createTextLines start (${content.length} chars)")
-        val lines = createTextLines(
-            content.splitChapter(), textConfig, screenInfo, measurer,
-            paragraphCommentInfo = holder.chapter.paragraphCommentInfo ?: emptyList(),
-            commentedSentenceIndices = holder.chapter.commentedSentenceIndices ?: emptySet(),
-        )
-        println("  createTextLines → ${lines.size} lines")
-
-        // ── 分页 ──
-        val pages = PageSplitEngine.splitToPages(
-            lines, screenHeightPx,
-            topPadding, bottomPadding, firstPageTopPadding
-        )
-        println("  splitToPages → ${pages.size} pages")
-
-        // ── 写入可观察状态 → 自动触发 UI 重组 ──
-        holder.pages = pages
-        println("  chapterHolders[$idx].pages = ${pages.size} → recomposition triggered")
-        return pages
+        try {
+            val measurer = getTextMeasurer(paint)
+            val lines = createTextLines(
+                content.splitChapter(), textConfig, screenInfo, measurer,
+                paragraphCommentInfo = holder.chapter.paragraphCommentInfo ?: emptyList(),
+                commentedSentenceIndices = holder.chapter.commentedSentenceIndices ?: emptySet(),
+            )
+            val pages = PageSplitEngine.splitToPages(
+                lines, screenHeightPx, topPadding, bottomPadding, firstPageTopPadding
+            )
+            holder.pages = pages
+            holder.loadState = ChapterLoadState.DONE
+            return pages
+        } catch (e: Exception) {
+            holder.loadState = ChapterLoadState.ERROR
+            holder.errorMessage = "排版失败：${e.message}"
+            return emptyList()
+        }
     }
 
-    /** 非挂起：查询分页缓存中是否有该章节的数据 */
     fun getCachedTextLines(chapterId: String): List<TextLine>? {
         val idx = chapterHolders.indexOfFirst { it.chapter.id == chapterId }
         if (idx < 0) return null
         return chapterHolders[idx].pages.firstOrNull()?.lines
     }
 
-    /**
-     * 统一加载入口：加载第 [cid] 章及其相邻章节。
-     *
-     * - 当前章：等待加载完成
-     * - 上一章：等待加载完成（与当前章并行）
-     * - 下一章：异步预加载（fire-and-forget）
-     *
-     * 布局参数（textConfig/paint/screenHeightPx）从 ViewModel 存储字段读取，
-     * 由 ReaderContent 通过 setLayoutParams() 每帧同步。
-     */
     suspend fun loadChapterNeighborhood(
         cid: Int,
-        topPadding: Int = 0,
-        bottomPadding: Int = 0,
         firstPageTopPadding: Int = 0,
     ) {
         if (cid !in chapterHolders.indices) return
         val tc = layoutTextConfig ?: return
         val p = layoutPaint ?: return
         val sh = layoutScreenHeightPx
+        val tp = layoutTopPaddingPx
+        val bp = layoutBottomPaddingPx
 
         coroutineScope {
-                val current = async {
+            val current = async {
                 getOrLoadPages(
                     chapterId = chapterHolders[cid].chapter.id,
                     textConfig = tc, paint = p, screenHeightPx = sh,
-                    topPadding = topPadding, bottomPadding = bottomPadding, firstPageTopPadding = firstPageTopPadding,
+                    topPadding = tp, bottomPadding = bp, firstPageTopPadding = firstPageTopPadding,
                 )
             }
             val prev = if (cid > 0) async {
                 getOrLoadPages(
                     chapterId = chapterHolders[cid - 1].chapter.id,
                     textConfig = tc, paint = p, screenHeightPx = sh,
-                    topPadding = topPadding, bottomPadding = bottomPadding, firstPageTopPadding = firstPageTopPadding,
+                    topPadding = tp, bottomPadding = bp, firstPageTopPadding = firstPageTopPadding,
                 )
             } else null
 
-            println("⌲ loadChapterNeighborhood: cid=$cid current+prev loading...")
-            val currentPages = current.await()
-            println("  current[$cid]: ${currentPages.size} pages ready")
-            if (prev != null) {
-                val prevPages = prev.await()
-                println("  prev[${cid - 1}]: ${prevPages.size} pages ready")
-            }
+            current.await()
+            prev?.await()
 
-            // 下一章异步预加载
             if (cid + 1 < chapterHolders.size) {
                 launch {
-                    val nextPages = getOrLoadPages(
+                    getOrLoadPages(
                         chapterId = chapterHolders[cid + 1].chapter.id,
                         textConfig = tc, paint = p, screenHeightPx = sh,
-                        topPadding = topPadding, bottomPadding = bottomPadding, firstPageTopPadding = firstPageTopPadding,
+                        topPadding = tp, bottomPadding = bp, firstPageTopPadding = firstPageTopPadding,
                     )
-                    println("  next[${cid + 1}]: ${nextPages.size} pages preloaded")
                 }
             }
         }
     }
 
-    /** 统一事件回调（由主工程设置） */
+    // ── 事件 ──
+
     var onEvent: ((ReaderEvent) -> Unit)? = null
 
-    /** 当前选中的段落/句子信息 */
     var selectedInfo: SelectionInfo? by mutableStateOf(null)
         private set
 
@@ -267,13 +319,6 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         selectedInfo = info
         onEvent?.invoke(ReaderEvent.SelectionChanged(info))
     }
-
-    /** 当前章节索引（用于 SeekBar 跳转） */
-    var currentChapterIndex by mutableIntStateOf(0)
-        private set
-
-    /** 当前章节标题，由 ReaderScreen 滚动时更新，供模板 topBar 使用 */
-    var currentChapterTitle: String by mutableStateOf("")
 
     val totalChapters: Int get() = chapters.size
 

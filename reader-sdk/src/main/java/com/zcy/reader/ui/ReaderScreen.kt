@@ -1,45 +1,49 @@
 package com.zcy.reader.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.app.Activity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.engine.dpToPx
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.state.ChapterHolder
+import com.zcy.reader.state.ChapterLoadState
 import com.zcy.reader.state.LocalReaderConfig
 import com.zcy.reader.state.LocalReaderPaint
 import com.zcy.reader.state.ReaderViewModel
+import com.zcy.reader.template.ReaderTocSheet
 import com.zcy.reader.ui.page.PageWithGesture
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 
-// ── 主入口 ──
+private const val PROGRESS_BAR_HEIGHT = 3
 
 @Composable
 fun ReaderScreen(
@@ -49,6 +53,21 @@ fun ReaderScreen(
 ) {
     val viewModel: ReaderViewModel = viewModel()
     viewModel.initChapters(chapters, chapterLoader)
+
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        (context as? Activity)?.window?.let { viewModel.attachWindow(it) }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.restoreState(chapters.size)
+        val (ci, ii) = viewModel.readerPrefs.loadPosition()
+        if (ci in chapters.indices) {
+            viewModel.onChapterChanged(ci, ii)
+            viewModel.switchChapter(ci)
+        }
+    }
+
     NewReaderTheme(viewModel.config) {
         Box(modifier = modifier) {
             ReaderContent(chapters, viewModel)
@@ -56,52 +75,66 @@ fun ReaderScreen(
             if (viewModel.settingState()) {
                 ReaderSettingsPanel()
             }
+
+            if (viewModel.showToc) {
+                ReaderTocSheet(
+                    chapters = chapters,
+                    currentChapterIndex = viewModel.currentChapterIndex,
+                    onChapterSelected = { viewModel.switchChapter(it) },
+                    onDismiss = { viewModel.toggleToc() },
+                )
+            }
         }
     }
 }
-
-// ── 渲染调度 ──
 
 @Composable
 private fun ReaderContent(
     chapters: List<Chapter>,
     viewModel: ReaderViewModel,
 ) {
+    val cfg = LocalReaderConfig.current
     viewModel.setLayoutParams(
-        textConfig = LocalReaderConfig.current.textConfig,
+        textConfig = cfg.textConfig,
         paint = LocalReaderPaint.current,
         screenHeightPx = LocalConfiguration.current.screenHeightDp.dpToPx(),
+        topPaddingPx = cfg.topFixedPaddingDp.dpToPx(),
+        bottomPaddingPx = cfg.bottomAdPaddingDp.dpToPx(),
     )
 
-    if (LocalReaderConfig.current.readingMode == ReadingMode.VERTICAL_SCROLL) {
-        VerticalChapterReader(chapters)
-    } else {
-        HorizontalPageReader(chapters)
+    val content = @Composable {
+        if (cfg.readingMode == ReadingMode.VERTICAL_SCROLL) {
+            VerticalChapterReader(chapters)
+        } else {
+            HorizontalPageReader(chapters)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        content()
+        if (cfg.showProgress && chapters.isNotEmpty()) {
+            val fraction = (viewModel.currentChapterIndex + 1).toFloat() / chapters.size
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .height(PROGRESS_BAR_HEIGHT.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
     }
 }
 
 // ════════════════════════════════════════════
-// 竖滑模式：所有章节标题始终可见，内容按需加载
-// ════════════════════════════════════════════
 
-/**
- * 计算第 [targetCi] 章第一篇 item 所在的 LazyColumn/LazyRow 位置。
- * 每章贡献：未加载 = 1 个 placeholder，已加载 = 实际 pageCount 个 item。
- */
 private fun chapterFirstItemIndex(targetCi: Int, holders: List<ChapterHolder>): Int {
     var index = 0
     for (ci in 0 until targetCi) {
-        val holder = holders[ci]
-        val coerceAtLeast = holder.pages.size.coerceAtLeast(1)
-        index += coerceAtLeast
-        if (coerceAtLeast > 1) {
-            println("chapterFirstItemIndex cid:${holder.chapter.id} : ${holder.pages.size}")
-        }
+        index += holders[ci].pages.size.coerceAtLeast(1)
     }
     return index
 }
 
-/** 反向映射：item 索引 → 所属的章节索引 */
 private fun chapterIndexAtItemIndex(itemIndex: Int, holders: List<ChapterHolder>): Int {
     var accumulated = 0
     for (ci in holders.indices) {
@@ -112,140 +145,123 @@ private fun chapterIndexAtItemIndex(itemIndex: Int, holders: List<ChapterHolder>
     return holders.lastIndex
 }
 
+// ════════════════════════════════════════════
+
 @Composable
-private fun VerticalChapterReader(
-    chapters: List<Chapter>,
-) {
+private fun VerticalChapterReader(chapters: List<Chapter>) {
     val viewModel: ReaderViewModel = viewModel()
     val listState = rememberLazyListState()
     val seekTarget = viewModel.seekToIndex
 
-    // Seek 桥梁：seekToIndex 变化时更新滚动目标
-
-    println("VerticalChapterReader recompose ")
-    // Seek：滚动到目标章节（snapshotFlow 负责更新标题和加载）
     LaunchedEffect(seekTarget) {
         if (seekTarget in chapters.indices) {
-            println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
             listState.scrollToItem(chapterFirstItemIndex(seekTarget, viewModel.chapterHolders))
         }
     }
 
-    // 加载（唯一触发源）—— 可见章节变化时自动触发
     LaunchedEffect(Unit) {
         snapshotFlow { listState.firstVisibleItemIndex }
-            .map { itemIdx -> chapterIndexAtItemIndex(itemIdx, viewModel.chapterHolders) }
+            .map { it to chapterIndexAtItemIndex(it, viewModel.chapterHolders) }
             .distinctUntilChanged()
-            .collectLatest { chapterIdx ->
-                println("⌲ VerticalChapterReader: load chapter[$chapterIdx]")
+            .collectLatest { (itemIdx, chapterIdx) ->
                 viewModel.currentChapterTitle = chapters[chapterIdx].title
+                viewModel.onChapterChanged(chapterIdx, itemIdx)
                 viewModel.loadChapterNeighborhood(cid = chapterIdx)
             }
     }
 
     LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
         for (ci in chapters.indices) {
-            val holder = viewModel.chapterHolders[ci]
-
-            val pages = holder.pages
-            if (pages.isNotEmpty()) {
-                println("  chapter[$ci]: ${pages.size} pages")
-                pages.forEachIndexed { pageIdx, pageInfo ->
-                    item(key = "page_${holder.chapter.id}_$pageIdx") {
-                        PageWithGesture(
-                            chapterTitle = if (pageIdx == 0) holder.chapter.title else null,
-                            textLines = pageInfo.lines,
-                        )
-                    }
-                }
-            } else {
-                item(key = "loading_${holder.chapter.id}") {
-                    val screenHeightDp = LocalConfiguration.current.screenHeightDp + 120
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(screenHeightDp.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = holder.chapter.title,
-                            style = MaterialTheme.typography.headlineLarge,
-                        )
-                    }
-                }
-            }
+            renderChapter(ci, viewModel.chapterHolders[ci])
         }
     }
 }
 
 @Composable
-private fun HorizontalPageReader(
-    chapters: List<Chapter>,
-) {
+private fun HorizontalPageReader(chapters: List<Chapter>) {
     val viewModel: ReaderViewModel = viewModel()
     val listState = rememberLazyListState()
     val snapBehavior = rememberSnapFlingBehavior(listState)
     val seekTarget = viewModel.seekToIndex
 
-    // Seek 桥梁：seekToIndex 变化时更新滚动目标
-
-    println("HorizontalPageReader recompose ")
-    // Seek：滚动到目标章节（snapshotFlow 负责更新标题和加载）
     LaunchedEffect(seekTarget) {
         if (seekTarget in chapters.indices) {
-            println("Seek 桥梁：seekToIndex 变化时更新滚动目标 $seekTarget")
             listState.scrollToItem(chapterFirstItemIndex(seekTarget, viewModel.chapterHolders))
         }
     }
 
-    // 加载（唯一触发源）—— 可见章节变化时自动触发
     LaunchedEffect(Unit) {
         snapshotFlow { listState.firstVisibleItemIndex }
-            .map { itemIdx -> chapterIndexAtItemIndex(itemIdx, viewModel.chapterHolders) }
+            .map { it to chapterIndexAtItemIndex(it, viewModel.chapterHolders) }
             .distinctUntilChanged()
-            .collectLatest { chapterIdx ->
-                println("⌲ HorizontalPageReader: load chapter[$chapterIdx]")
+            .collectLatest { (itemIdx, chapterIdx) ->
                 viewModel.currentChapterTitle = chapters[chapterIdx].title
+                viewModel.onChapterChanged(chapterIdx, itemIdx)
                 viewModel.loadChapterNeighborhood(cid = chapterIdx)
             }
     }
 
-    LazyRow(
-        state = listState,
-        flingBehavior = snapBehavior,
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    LazyRow(state = listState, flingBehavior = snapBehavior, modifier = Modifier.fillMaxSize()) {
         for (ci in chapters.indices) {
-            val holder = viewModel.chapterHolders[ci]
-
-            val pages = holder.pages
-            if (pages.isNotEmpty()) {
-                println("  chapter[$ci]: ${pages.size} pages")
-                pages.forEachIndexed { pageIdx, pageInfo ->
-                    item(key = "page_${holder.chapter.id}_$pageIdx") {
-                        PageWithGesture(
-                            chapterTitle = if (pageIdx == 0) holder.chapter.title else null,
-                            textLines = pageInfo.lines,
-                        )
-                    }
-                }
-            } else {
-                item(key = "loading_${holder.chapter.id}") {
-                    val screenHeightDp = LocalConfiguration.current.screenHeightDp + 120
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(screenHeightDp.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = holder.chapter.title,
-                            style = MaterialTheme.typography.headlineLarge,
-                        )
-                    }
-                }
-            }
+            renderChapter(ci, viewModel.chapterHolders[ci])
         }
     }
 }
 
+// ════════════════════════════════════════════
+
+private fun LazyListScope.renderChapter(ci: Int, holder: ChapterHolder) {
+    val pages = holder.pages
+    if (pages.isNotEmpty()) {
+        pages.forEachIndexed { pageIdx, pageInfo ->
+            item(key = "page_${holder.chapter.id}_$pageIdx") {
+                PageWithGesture(
+                    chapterTitle = if (pageIdx == 0) holder.chapter.title else null,
+                    textLines = pageInfo.lines,
+                )
+            }
+        }
+    } else {
+        item(key = "loading_${holder.chapter.id}") {
+            ChapterPlaceholder(holder)
+        }
+    }
+}
+
+@Composable
+private fun ChapterPlaceholder(holder: ChapterHolder) {
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp + 120
+    Box(
+        modifier = Modifier.fillMaxWidth().height(screenHeightDp.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (holder.loadState) {
+            ChapterLoadState.ERROR -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = holder.errorMessage ?: "加载失败",
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                    Button(
+                        onClick = {
+                            // 重置状态为 INIT 以便下次 snapshotFlow 触发重新加载
+                            holder.loadState = ChapterLoadState.INIT
+                            holder.errorMessage = null
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        Text("重试")
+                    }
+                }
+            }
+            else -> Text(
+                text = holder.chapter.title,
+                style = MaterialTheme.typography.headlineLarge,
+            )
+        }
+    }
+}

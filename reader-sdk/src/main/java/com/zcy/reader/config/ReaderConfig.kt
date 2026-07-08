@@ -37,4 +37,8 @@ data class ReaderConfig(
     val autoScrollSpeed: Int = 0,
     val showProgress: Boolean = true,
     val traditionalChinese: Boolean = false,
+
+    // 页面内边距（dp）
+    val topFixedPaddingDp: Int = 44,   // 常驻顶部区域（小标题等）
+    val bottomAdPaddingDp: Int = 0,   // 底部广告区域
 )
