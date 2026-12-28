@@ -1,0 +1,40 @@
+package com.zcy.reader.model
+
+/** 目录中的一章（轻量元数据，不含正文）。 */
+data class Chapter(
+    val id: String,
+    val title: String,
+    val index: Int = 0,
+)
+
+/** 段评气泡数据。 */
+data class ParagraphComment(
+    val paragraphIndex: Int = 0,
+    val myCount: Int = 0,
+    val totalCount: Int = 0,
+    val authorCommented: Boolean = false,
+)
+
+/**
+ * 按需加载的一章正文及其可选批注。
+ *
+ * @param content 正文纯文本，按换行符分段
+ * @param paragraphComments 段评数据，按 [ParagraphComment.paragraphIndex] 对应正文段落序号
+ * @param commentedSentenceIndices 需要绘制句评波浪线的句子序号集合
+ */
+data class ChapterContent(
+    val content: String,
+    val paragraphComments: List<ParagraphComment> = emptyList(),
+    val commentedSentenceIndices: Set<Int> = emptySet(),
+)
+
+/** 章节正文加载器，由宿主实现（数据库、文件、网络均可）。 */
+fun interface ChapterContentLoader {
+    suspend fun load(chapterId: String): ChapterContent
+}
+
+/** 长按选中的位置。 */
+data class SelectionInfo(
+    val paragraphIndex: Int = -1,
+    val sentenceIndex: Int = -1,
+)

@@ -4,10 +4,12 @@
 .idea/
 .DS_Store
 /build
+**/build/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+.kotlin/
 .codegraph
 .reasonix
 reasonix.toml
