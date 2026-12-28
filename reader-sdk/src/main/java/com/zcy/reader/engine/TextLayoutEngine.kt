@@ -2,6 +2,7 @@ package com.zcy.reader.engine
 
 import android.util.Log
 import com.zcy.reader.config.ReaderTextConfig
+import com.zcy.reader.engine.PageInfo
 import com.zcy.reader.model.FloatRect
 import com.zcy.reader.model.ParagraphComment
 import com.zcy.reader.model.TextChar
@@ -28,14 +29,27 @@ fun String.splitChapter(withIndent: Boolean = false): MutableList<String> {
 var lineHeight = 0
 private var currentSentence = 0
 
+/**
+ * 排版 + 分页一体化：逐段逐行生成 TextLine，同时跟踪页面边界，
+ * 直接返回 [PageInfo] 集合，无需再调用 [PageSplitEngine]。
+ *
+ * @param screenHeightPx  可用屏幕高度（px）
+ * @param topPadding      顶部内边距（px）
+ * @param bottomPadding   底部内边距（px）
+ * @param firstPageTopPadding 第一页顶部额外预留空间（px），通常用于放置章节标题
+ */
 fun createTextLines(
     paragraphs: List<String>,
     config: ReaderTextConfig,
     screenInfo: ScreenInfoProvider,
     textMeasurer: TextMeasurer,
+    screenHeightPx: Int = 0,
+    topPadding: Int = 0,
+    bottomPadding: Int = 0,
+    firstPageTopPadding: Int = 0,
     paragraphCommentInfo: List<ParagraphComment> = emptyList(),
     commentedSentenceIndices: Set<Int> = emptySet(),
-): List<TextLine> {
+): List<PageInfo> {
     val startTime = System.nanoTime()
 
     val textSize = config.fontSize.toFloat().spToPx()
@@ -48,7 +62,56 @@ fun createTextLines(
     var lineTop = 8f.dpToPx().toInt()
     var baseLine = textSize + lineTop
     currentSentence = 0
-    val result = mutableListOf<TextLine>()
+
+    // ── 页面状态 ──
+    val contentHeight = maxOf(0, screenHeightPx - topPadding - bottomPadding)
+    var isFirstPage = true
+    var pageStartY = 0
+    var pageContentHeight = 0
+    var pageStartGlobalLineIndex = 0
+    val currentLineIndices = mutableListOf<Int>()
+    val allLines = mutableListOf<TextLine>()
+    val pages = mutableListOf<PageInfo>()
+    var globalLineIndex = 0
+
+    fun flushPage() {
+        if (currentLineIndices.isEmpty()) return
+        val pageLines = currentLineIndices.map { idx ->
+            val l = allLines[idx]
+            l.copy(
+                top = l.top - pageStartY,
+                bottom = l.bottom - pageStartY,
+                baseLine = l.baseLine - pageStartY,
+            )
+        }
+        pages.add(
+            PageInfo(
+                lines = pageLines,
+                pageIndex = pages.size,
+                pageCount = 0,
+                startLineGlobalIndex = pageStartGlobalLineIndex,
+                endLineGlobalIndex = globalLineIndex - 1,
+            )
+        )
+        currentLineIndices.clear()
+        pageStartY = lineTop
+        pageContentHeight = 0
+        pageStartGlobalLineIndex = globalLineIndex
+        isFirstPage = false
+    }
+
+    fun addLineToPage(lineHeightPx: Int) {
+        val availableHeight = if (isFirstPage) {
+            contentHeight - firstPageTopPadding
+        } else contentHeight
+
+        if (currentLineIndices.isNotEmpty() && pageContentHeight + lineHeightPx > availableHeight) {
+            flushPage()
+        }
+        pageContentHeight += lineHeightPx
+    }
+
+    // ── 逐段排版 ──
 
     paragraphs.forEachIndexed { index, text ->
         if (text.isNotEmpty()) {
@@ -66,18 +129,6 @@ fun createTextLines(
                 val isLastLine = lineIndex == lineCount - 1
                 val chars = textChars(isLastLine, words, visibleWidth, padding, textMeasurer)
 
-                // 嵌入段评匹配
-                val paragraphComment =
-                    if (isLastLine) paragraphCommentInfo.find { it.paragraphIndex == index } else null
-                // 嵌入句评匹配到每个 TextChar（chars 已分配 sentenceIndex）
-                if (commentedSentenceIndices.isNotEmpty()) {
-                    for (char in chars) {
-                        if (char.sentenceIndex in commentedSentenceIndices) {
-                            char.hasSentenceComment = true
-                        }
-                    }
-                }
-
                 val endX = if (isLastLine) measureResult.lineRights[lineIndex] + padding
                 else screenWidth - padding
                 val textLine = TextLine(
@@ -89,25 +140,66 @@ fun createTextLines(
                     chars,
                     baseLine,
                     index,
-                    paragraphComment = paragraphComment,
-                    bubbleRect = if (paragraphComment != null) {
-                        val bh = textSize * 0.9f
-                        FloatRect(endX, lineTop.toFloat(), endX + bh * 4f / 3f, lineTop.toFloat() + bh)
-                    } else null,
                 )
-                result.add(textLine)
+                allLines.add(textLine)
+                currentLineIndices.add(globalLineIndex)
+                globalLineIndex++
+
+                addLineToPage(lineHeight)
+
                 baseLine += lineHeight
                 lineTop += lineHeight
             }
+
+            // 段落级标注：段评匹配（仅末行）+ 句评匹配
+            val paragraphComment =
+                paragraphCommentInfo.find { it.paragraphIndex == index }
+            if (paragraphComment != null && currentLineIndices.isNotEmpty()) {
+                val lastLineIdx = currentLineIndices.last()
+                val lastLine = allLines[lastLineIdx]
+                val patched = lastLine.copy(paragraphComment = paragraphComment)
+                val bh = textSize * 0.9f
+                val patchedBubble = FloatRect(
+                    patched.end, patched.top.toFloat(),
+                    patched.end + bh * 4f / 3f, patched.top.toFloat() + bh
+                )
+                allLines[lastLineIdx] = patched.copy(bubbleRect = patchedBubble)
+                // 同步更新 currentLineIndices 中引用的行
+                currentLineIndices[currentLineIndices.lastIndex] = lastLineIdx
+            }
+            if (commentedSentenceIndices.isNotEmpty()) {
+                for (lineIdx in currentLineIndices) {
+                    for (char in allLines[lineIdx].chars) {
+                        if (char.sentenceIndex in commentedSentenceIndices) {
+                            char.hasSentenceComment = true
+                        }
+                    }
+                }
+            }
+
+            // 段间距
             baseLine += paragraphSpacing
             lineTop += paragraphSpacing
+            // 段间距也计入当前页高度
+            if (currentLineIndices.isNotEmpty()) {
+                pageContentHeight += paragraphSpacing
+            }
         }
     }
 
-    val totalMs = (System.nanoTime() - startTime) / 1_000_000f
-    Log.d("TextPerf", "[SDK] total=${totalMs}ms | 段落数=${paragraphs.size}, 总行数=${result.size}")
+    // ── 最后一页 ──
+    flushPage()
 
-    return result
+    // 回填每页的 pageCount
+    val totalPages = pages.size
+    for (i in pages.indices) {
+        pages[i] = pages[i].copy(pageCount = totalPages)
+    }
+
+    val totalMs = (System.nanoTime() - startTime) / 1_000_000f
+    Log.d("TextPerf", "[SDK] total=${totalMs}ms | 段落数=${paragraphs.size}, 总行数=$globalLineIndex, 页数=$totalPages")
+
+    return pages
 }
 
 private fun textChars(

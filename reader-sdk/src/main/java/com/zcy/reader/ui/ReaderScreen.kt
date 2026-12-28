@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.ui.unit.sp
 
 private const val PROGRESS_BAR_HEIGHT = 3
 
@@ -114,6 +115,21 @@ private fun ReaderContent(
         content()
         if (cfg.showProgress && chapters.isNotEmpty()) {
             val fraction = (viewModel.currentChapterIndex + 1).toFloat() / chapters.size
+
+            // 页码显示
+            val pageNum = viewModel.currentPageNumber
+            val total = viewModel.totalPages
+            if (total > 0) {
+                Text(
+                    text = "第 $pageNum/$total 页",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = (PROGRESS_BAR_HEIGHT + 6).dp),
+                )
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction.coerceIn(0f, 1f))
@@ -145,7 +161,35 @@ private fun chapterIndexAtItemIndex(itemIndex: Int, holders: List<ChapterHolder>
     return holders.lastIndex
 }
 
-// ════════════════════════════════════════════
+// ── 页码计算 ──
+
+/**
+ * 根据 LazyList item 索引计算当前全局页码（1-based）。
+ * item 索引 → 所属章节 → 该章节内页序号 + 前面所有章节已加载页数。
+ */
+private fun currentPageFromItemIndex(itemIndex: Int, holders: List<ChapterHolder>): Int {
+    var accumulated = 0
+    for (ci in holders.indices) {
+        val pageCount = holders[ci].pages.size.coerceAtLeast(1)
+        if (itemIndex < accumulated + pageCount) {
+            val pageInChapter = (itemIndex - accumulated).coerceIn(
+                0, (holders[ci].pages.size - 1).coerceAtLeast(0)
+            )
+            return accumulated + pageInChapter + 1
+        }
+        accumulated += pageCount
+    }
+    return accumulated.coerceAtLeast(1)
+}
+
+/** 所有已加载章节的总页数 */
+private fun totalLoadedPages(holders: List<ChapterHolder>): Int {
+    var total = 0
+    for (holder in holders) {
+        total += holder.pages.size.coerceAtLeast(1)
+    }
+    return total
+}
 
 @Composable
 private fun VerticalChapterReader(chapters: List<Chapter>) {
@@ -167,6 +211,15 @@ private fun VerticalChapterReader(chapters: List<Chapter>) {
                 viewModel.currentChapterTitle = chapters[chapterIdx].title
                 viewModel.onChapterChanged(chapterIdx, itemIdx)
                 viewModel.loadChapterNeighborhood(cid = chapterIdx)
+            }
+    }
+
+    // 页码追踪
+    LaunchedEffect(Unit) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .collectLatest { itemIdx ->
+                viewModel.currentPageNumber = currentPageFromItemIndex(itemIdx, viewModel.chapterHolders)
+                viewModel.totalPages = totalLoadedPages(viewModel.chapterHolders)
             }
     }
 
@@ -198,6 +251,15 @@ private fun HorizontalPageReader(chapters: List<Chapter>) {
                 viewModel.currentChapterTitle = chapters[chapterIdx].title
                 viewModel.onChapterChanged(chapterIdx, itemIdx)
                 viewModel.loadChapterNeighborhood(cid = chapterIdx)
+            }
+    }
+
+    // 页码追踪
+    LaunchedEffect(Unit) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .collectLatest { itemIdx ->
+                viewModel.currentPageNumber = currentPageFromItemIndex(itemIdx, viewModel.chapterHolders)
+                viewModel.totalPages = totalLoadedPages(viewModel.chapterHolders)
             }
     }
 

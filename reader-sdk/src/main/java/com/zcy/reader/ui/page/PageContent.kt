@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -207,12 +209,48 @@ private fun PageContent(
     }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
+        val canvas = drawContext.canvas.nativeCanvas
+
+        // ===== Benchmark: letterSpacing 整行 drawText =====
+        val letterPaint = android.graphics.Paint(paint)
+        var totalChars = 0
+        val tLetterStart = System.nanoTime()
+        for (line in textLines) {
+            if (line.chars.isEmpty()) continue
+            val first = line.chars.first()
+            val last = line.chars.last()
+            val lineLen = (last.end - first.start)
+            val charCount = line.chars.size
+            val avgWidth = lineLen / charCount
+            val paintAvgWidth = paint.measureText("中")
+            letterPaint.letterSpacing = ((avgWidth - paintAvgWidth) / paint.textSize)
+            canvas.drawText(line.text, first.start, line.baseLine, letterPaint)
+            totalChars += charCount
+        }
+        val timeLetterSpacing = (System.nanoTime() - tLetterStart) / 1000.0
+
+        // ===== Benchmark: 逐字符 drawText =====
+        val tPerCharStart = System.nanoTime()
+        for (line in textLines) {
+            for (char in line.chars) {
+                canvas.drawText(char.char, char.start, line.baseLine, paint)
+            }
+        }
+        val timePerChar = (System.nanoTime() - tPerCharStart) / 1000.0
+
+        Log.d(
+            "PageContent_Benchmark",
+            "chars=$totalChars, lines=${textLines.size} | " +
+                    "逐字符: ${"%.1f".format(timePerChar)}μs | " +
+                    "letterSpacing: ${"%.1f".format(timeLetterSpacing)}μs | " +
+                    "逐字符是letterSpacing的 ${"%.1f".format(timePerChar / timeLetterSpacing.coerceAtLeast(0.01))}x"
+        )
+
+        // ===== 实际渲染（逐字符，保持精确位置） =====
         for (line in textLines) {
             val waveColor = Color(0xFF38BA8F)
             for (char in line.chars) {
-                drawContext.canvas.nativeCanvas.apply {
-                    drawText(char.char, char.start, line.baseLine, paint)
-                }
+                canvas.drawText(char.char, char.start, line.baseLine, paint)
                 // 句评波浪线
                 if (char.hasSentenceComment) {
                     val waveY = line.baseLine + 2.dpToPx()
@@ -252,7 +290,7 @@ private fun PageContent(
                 size = Size(bubbleW, bubbleH),
                 cornerRadius = CornerRadius(4f.dpToPx())
             )
-            drawContext.canvas.nativeCanvas.drawText(
+            canvas.drawText(
                 text,
                 br.left + (bubbleW - bubblePaint.measureText(text)) / 2f,
                 br.top + bubbleH / 2f + bubblePaint.textSize / 3f,

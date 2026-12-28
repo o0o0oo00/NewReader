@@ -18,7 +18,6 @@ import com.zcy.reader.config.SelectionInfo
 import com.zcy.reader.engine.AndroidScreenInfoProvider
 import com.zcy.reader.engine.AndroidTextMeasurer
 import com.zcy.reader.engine.PageInfo
-import com.zcy.reader.engine.PageSplitEngine
 import com.zcy.reader.engine.ScreenInfoProvider
 import com.zcy.reader.engine.createTextLines
 import com.zcy.reader.engine.splitChapter
@@ -160,6 +159,12 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     /** 对应的 LazyList item 索引，用于进度恢复 */
     var currentItemIndex: Int = 0
 
+    /** 当前可见页码（1-based，跨章节全局编号） */
+    var currentPageNumber by mutableIntStateOf(1)
+
+    /** 已加载章节的总页数（随懒加载动态更新） */
+    var totalPages by mutableIntStateOf(0)
+
     private var stateRestored = false
 
     suspend fun restoreState(chaptersSize: Int) {
@@ -242,13 +247,14 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
         try {
             val measurer = getTextMeasurer(paint)
-            val lines = createTextLines(
+            val pages = createTextLines(
                 content.splitChapter(), textConfig, screenInfo, measurer,
+                screenHeightPx = screenHeightPx,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
+                firstPageTopPadding = firstPageTopPadding,
                 paragraphCommentInfo = holder.chapter.paragraphCommentInfo ?: emptyList(),
                 commentedSentenceIndices = holder.chapter.commentedSentenceIndices ?: emptySet(),
-            )
-            val pages = PageSplitEngine.splitToPages(
-                lines, screenHeightPx, topPadding, bottomPadding, firstPageTopPadding
             )
             holder.pages = pages
             holder.loadState = ChapterLoadState.DONE
