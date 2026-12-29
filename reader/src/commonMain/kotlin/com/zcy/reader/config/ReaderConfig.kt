@@ -4,6 +4,10 @@ import kotlinx.serialization.Serializable
 
 enum class ReaderThemeType { LIGHT, DARK, GREEN, YELLOW }
 
+enum class ReaderFontFamily { DEFAULT, SERIF, SANS_SERIF, MONOSPACE }
+
+enum class ReaderLineSpacing { COMPACT, NORMAL, RELAXED }
+
 enum class ReadingMode { VERTICAL_SCROLL, HORIZONTAL_PAGE }
 
 enum class LongPressAction { PARAGRAPH, SENTENCE }
@@ -17,12 +21,20 @@ val paddingStartEnd = listOf(12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26)
 data class ReaderTextConfig(
     val fontSizeIndex: Int = 5,
     val paddingIndex: Int = 1,
+    val fontFamily: ReaderFontFamily = ReaderFontFamily.DEFAULT,
+    val lineSpacingLevel: ReaderLineSpacing = ReaderLineSpacing.NORMAL,
 ) {
     val fontSize: Int get() = fontSizeList[fontSizeIndex.coerceIn(fontSizeList.indices)]
     val lineSpacing: Float get() = lineSpacingList[fontSizeIndex.coerceIn(lineSpacingList.indices)]
     val paragraphSpacing: Int
         get() = paragraphSpacingList[fontSizeIndex.coerceIn(paragraphSpacingList.indices)]
     val padding: Float get() = paddingStartEnd[paddingIndex.coerceIn(paddingStartEnd.indices)].toFloat()
+    val lineSpacingScale: Float
+        get() = when (lineSpacingLevel) {
+            ReaderLineSpacing.COMPACT -> 0.7f
+            ReaderLineSpacing.NORMAL -> 1f
+            ReaderLineSpacing.RELAXED -> 1.4f
+        }
 }
 
 /**
@@ -35,6 +47,7 @@ data class ReaderConfig(
     val textConfig: ReaderTextConfig = ReaderTextConfig(),
     val readingMode: ReadingMode = ReadingMode.VERTICAL_SCROLL,
     val longPressAction: LongPressAction = LongPressAction.PARAGRAPH,
+    val tapToTurnPages: Boolean = true,
     val showProgress: Boolean = true,
     /** 顶部固定留白（dp），用于给宿主或顶部栏留出空间。 */
     val topFixedPaddingDp: Int = 44,

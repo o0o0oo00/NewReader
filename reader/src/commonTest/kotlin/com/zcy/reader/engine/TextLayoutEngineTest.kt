@@ -157,6 +157,29 @@ class TextLayoutEngineTest {
         assertTrue(pages.isEmpty())
     }
 
+    @Test
+    fun lineSpacingLevelChangesLinePitch() {
+        val content = "一二三四五六七八九十".repeat(10)
+        fun pitch(level: com.zcy.reader.config.ReaderLineSpacing): Int {
+            val pages = layoutPages(
+                content = content,
+                textConfig = config.copy(lineSpacingLevel = level),
+                measurer = measurer,
+                density = density,
+                viewportWidthPx = 320,
+                viewportHeightPx = 2000,
+            )
+            val lines = pages.flatMap { it.lines }
+            return lines[1].top - lines[0].top
+        }
+
+        val compact = pitch(com.zcy.reader.config.ReaderLineSpacing.COMPACT)
+        val normal = pitch(com.zcy.reader.config.ReaderLineSpacing.NORMAL)
+        val relaxed = pitch(com.zcy.reader.config.ReaderLineSpacing.RELAXED)
+        assertTrue(compact < normal, "compact pitch $compact should be less than normal $normal")
+        assertTrue(relaxed > normal, "relaxed pitch $relaxed should be greater than normal $normal")
+    }
+
     private class FakeTextMeasurer : TextMeasurer {
         private var textSize = 0f
 
@@ -170,6 +193,7 @@ class TextLayoutEngineTest {
             textSize: Float,
             maxWidth: Int,
             letterSpacing: Float,
+            fontFamily: com.zcy.reader.config.ReaderFontFamily,
         ): TextMeasureResult {
             this.textSize = textSize
             val charWidth = textSize * CHAR_RATIO
@@ -188,7 +212,8 @@ class TextLayoutEngineTest {
             )
         }
 
-        override fun measureChar(c: Char): Float = textSize * CHAR_RATIO
+        override fun measureChar(c: Char, fontFamily: com.zcy.reader.config.ReaderFontFamily): Float =
+            textSize * CHAR_RATIO
 
         private companion object {
             const val CHAR_RATIO = 0.5f

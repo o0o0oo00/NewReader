@@ -3,6 +3,7 @@ package com.zcy.reader.engine
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zcy.reader.config.ReaderFontFamily
 import com.zcy.reader.config.ReaderTextConfig
 import com.zcy.reader.model.FloatRect
 import com.zcy.reader.model.PageInfo
@@ -45,16 +46,17 @@ fun layoutPages(
 
     val textSizePx = with(density) { textConfig.fontSize.toFloat().sp.toPx() }
     val paddingPx = with(density) { textConfig.padding.dp.toPx() }
-    val lineSpacingPx = with(density) { textConfig.lineSpacing.dp.toPx() }
-    val paragraphSpacingPx = with(density) { textConfig.paragraphSpacing.dp.toPx() }
+    val lineSpacingPx = with(density) { textConfig.lineSpacing.dp.toPx() } * textConfig.lineSpacingScale
+    val paragraphSpacingPx = with(density) { textConfig.paragraphSpacing.dp.toPx() } * textConfig.lineSpacingScale
     val startGapPx = with(density) { START_GAP_DP.dp.toPx() }
+    val fontFamily = textConfig.fontFamily
 
     val visibleWidth = viewportWidthPx - paddingPx * 2f
     val contentBottom = viewportHeightPx - bottomPaddingPx
     if (visibleWidth <= 0f || contentBottom <= topPaddingPx) return emptyList()
 
     val paragraphs = splitParagraphs(content)
-    val lineHeightPx = measureLineHeight(paragraphs, textSizePx, visibleWidth, lineSpacingPx, measurer)
+    val lineHeightPx = measureLineHeight(paragraphs, textSizePx, visibleWidth, lineSpacingPx, fontFamily, measurer)
 
     val commentByParagraph = paragraphComments.associateBy { it.paragraphIndex }
     val pages = mutableListOf<PageInfo>()
@@ -83,7 +85,7 @@ fun layoutPages(
     paragraphs.forEachIndexed { paragraphIndex, paragraph ->
         if (paragraph.isEmpty()) return@forEachIndexed
         val displayText = PARAGRAPH_INDENT + paragraph
-        val result = measurer.measure(displayText, textSizePx, visibleWidth.toInt())
+        val result = measurer.measure(displayText, textSizePx, visibleWidth.toInt(), fontFamily = fontFamily)
         if (result.lineCount == 0) return@forEachIndexed
 
         for (lineIndex in 0 until result.lineCount) {
@@ -103,6 +105,7 @@ fun layoutPages(
                 measurer = measurer,
                 counter = sentenceCounter,
                 commentedSentenceIndices = commentedSentenceIndices,
+                fontFamily = fontFamily,
             )
             if (chars.isEmpty()) continue
 
@@ -156,11 +159,17 @@ private fun measureLineHeight(
     textSizePx: Float,
     visibleWidth: Float,
     lineSpacingPx: Float,
+    fontFamily: ReaderFontFamily,
     measurer: TextMeasurer,
 ): Float {
     for (paragraph in paragraphs) {
         if (paragraph.isEmpty()) continue
-        val result = measurer.measure(PARAGRAPH_INDENT + paragraph, textSizePx, visibleWidth.toInt())
+        val result = measurer.measure(
+            PARAGRAPH_INDENT + paragraph,
+            textSizePx,
+            visibleWidth.toInt(),
+            fontFamily = fontFamily,
+        )
         if (result.lineCount > 0) {
             val measured = (result.lineBottoms[0] - result.lineTops[0]) + lineSpacingPx
             if (measured > 0f) return measured
@@ -187,12 +196,13 @@ private fun buildChars(
     measurer: TextMeasurer,
     counter: SentenceCounter,
     commentedSentenceIndices: Set<Int>,
+    fontFamily: ReaderFontFamily,
 ): List<TextChar> {
     if (words.isEmpty()) return emptyList()
 
     if (words.containsSurrogate()) {
         var width = 0f
-        for (ch in words) width += measurer.measureChar(ch)
+        for (ch in words) width += measurer.measureChar(ch, fontFamily)
         val synthetic = TextChar(words, paddingPx, paddingPx + width)
         synthetic.sentenceIndex = counter.next()
         for (ch in words) counter.onChar(ch.toString())
@@ -200,7 +210,7 @@ private fun buildChars(
         return listOf(synthetic)
     }
 
-    val widths = FloatArray(words.length) { measurer.measureChar(words[it]) }
+    val widths = FloatArray(words.length) { measurer.measureChar(words[it], fontFamily) }
     val chars = ArrayList<TextChar>(words.length)
     if (justify && words.length > 1) {
         val totalWidth = widths.sum()

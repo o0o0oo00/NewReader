@@ -35,7 +35,7 @@
 - 公共 API 放在 `com.zcy.reader` 下的公开包中，平台差异通过 `internal expect` / `actual` 隔离；不要在公共代码里直接引用 `android.*` 或 `java.*`（放到对应 source set）。
 - 修改依赖版本时，请同时更新 `gradle/libs.versions.toml` 与 `reader/build.gradle.kts` 中的版本常量（模块脚本保持自包含，方便宿主直接复制）。
 - 改动排版引擎时请补充或更新 `reader/src/commonTest` 中的测试；改动持久化逻辑时请更新 `reader/src/jvmTest` 的测试。
-- 涉及 UI / 交互的改动，请在 PR 描述中说明验证过的平台（Desktop / Android）与路径（例如“横滑跨章”“深色主题设置持久化”）；没有条件验证的场景请如实注明。
+- 涉及 UI / 交互的改动，请在 PR 描述中说明验证过的平台（Desktop / Android）与路径（例如“横滑跨章”“深色主题设置持久化”“书签添加 / 跳转 / 删除”“点击左右区域翻页”）；没有条件验证的场景请如实注明。
 - 避免引入与当前任务无关的重构或格式化改动，保持 diff 聚焦。
 
 ## 提交与 Pull Request

@@ -14,10 +14,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val stateStore = JsonFileReaderStateStore(File(filesDir, "newreader-sample").absolutePath)
         setContent {
-            SampleReaderApp(
-                stateStore = stateStore,
-                onBack = { finish() },
-            )
+            SampleReaderApp(stateStore = stateStore)
         }
     }
 }

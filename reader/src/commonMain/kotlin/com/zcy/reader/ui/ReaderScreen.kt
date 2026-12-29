@@ -64,6 +64,7 @@ import com.zcy.reader.state.ReaderLayoutSpec
 import com.zcy.reader.state.ReaderState
 import com.zcy.reader.state.ReaderStateStore
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
 
 /**
  * 嵌入式阅读器入口。
@@ -118,7 +119,7 @@ fun ReaderScreen(
                 .focusRequester(focusRequester)
                 .focusable(),
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
                 val widthPx = with(density) { maxWidth.value * density.density }.toInt()
                 val heightPx = with(density) { maxHeight.value * density.density }.toInt()
                 val spec = remember(widthPx, heightPx, density, measurer) {
@@ -136,7 +137,7 @@ fun ReaderScreen(
 @Composable
 private fun ReaderBody(state: ReaderState, onBack: (() -> Unit)?) {
     val config = state.config
-    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+    Box(modifier = Modifier.fillMaxSize()) {
         if (state.chapters.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
@@ -157,7 +158,7 @@ private fun ReaderBody(state: ReaderState, onBack: (() -> Unit)?) {
             )
         }
 
-        if (config.showProgress && state.chapters.isNotEmpty()) {
+        if (config.showProgress && state.chapters.isNotEmpty() && !state.showBars) {
             ReaderProgressOverlay(
                 state = state,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -170,7 +171,12 @@ private fun ReaderBody(state: ReaderState, onBack: (() -> Unit)?) {
             exit = slideOutVertically { -it } + fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            ReaderTopBar(title = state.currentChapter?.title.orEmpty(), onBack = onBack)
+            ReaderTopBar(
+                title = state.currentChapter?.title.orEmpty(),
+                onBack = onBack,
+                bookmarked = state.isCurrentPageBookmarked,
+                onBookmarkClick = state::toggleBookmark,
+            )
         }
 
         AnimatedVisibility(
@@ -181,6 +187,7 @@ private fun ReaderBody(state: ReaderState, onBack: (() -> Unit)?) {
         ) {
             ReaderBottomBar(
                 onToc = state::toggleToc,
+                onBookmarks = state::toggleBookmarksSheet,
                 onSettings = state::toggleSettings,
                 onNightMode = state::toggleNightMode,
             )
@@ -191,6 +198,9 @@ private fun ReaderBody(state: ReaderState, onBack: (() -> Unit)?) {
         }
         if (state.showToc) {
             ReaderTocSheet(state)
+        }
+        if (state.showBookmarks) {
+            ReaderBookmarksSheet(state)
         }
     }
 }
@@ -208,12 +218,12 @@ private fun ReaderProgressOverlay(state: ReaderState, modifier: Modifier = Modif
     Box(modifier = modifier.fillMaxWidth()) {
         if (pageCount > 0) {
             Text(
-                text = "第 ${state.currentPageIndex + 1}/$pageCount 页",
+                text = "第 ${state.currentPageIndex + 1}/$pageCount 页 · 全书 ${(fraction * 100).roundToInt()}%",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 8.dp),
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp),
             )
         }
         Box(
@@ -233,9 +243,18 @@ private fun ReaderPager(state: ReaderState) {
 
     LaunchedEffect(state.seekRequest) {
         val request = state.seekRequest ?: return@LaunchedEffect
-        val target = boundaryOffset(request.chapterIndex) + request.pageIndex
-        listState.scrollToItem(target.coerceAtLeast(0))
-        state.onSeekHandled(request)
+        val target = (boundaryOffset(request.chapterIndex) + request.pageIndex).coerceAtLeast(0)
+        var completed = false
+        try {
+            if (request.animated) {
+                listState.animateScrollToItem(target)
+            } else {
+                listState.scrollToItem(target)
+            }
+            completed = true
+        } finally {
+            if (completed) state.onSeekHandled(request) else state.onSeekCancelled(request)
+        }
     }
 
     LaunchedEffect(listState, state) {
@@ -458,7 +477,7 @@ private fun ChapterPlaceholder(state: ReaderState, chapterIndex: Int, modifier: 
 
 private fun handleReaderKey(event: KeyEvent, state: ReaderState): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    if (state.showSettings || state.showToc) return false
+    if (state.showSettings || state.showToc || state.showBookmarks) return false
     return when (event.key) {
         Key.DirectionRight, Key.DirectionDown, Key.PageDown, Key.Spacebar,
         Key.NumPadDirectionRight, Key.NumPadDirectionDown, Key.NumPadPageDown -> {

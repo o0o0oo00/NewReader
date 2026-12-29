@@ -20,13 +20,13 @@ import com.zcy.reader.model.ChapterContent
 import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.model.PageInfo
 import com.zcy.reader.model.ParagraphComment
+import com.zcy.reader.model.ReaderBookmark
 import com.zcy.reader.model.SelectionInfo
 import com.zcy.reader.model.TextChar
 import com.zcy.reader.model.TextLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class ChapterLoadState { INIT, LOADING, DONE, ERROR }
@@ -36,6 +36,9 @@ internal class ChapterHolder(val chapter: Chapter) {
     var pages: List<PageInfo> by mutableStateOf(emptyList())
     var loadState: ChapterLoadState by mutableStateOf(ChapterLoadState.INIT)
     var errorMessage: String? by mutableStateOf(null)
+
+    /** 正文缓存：字号/行距变化只重排版，不重新调用宿主加载器。 */
+    var content: ChapterContent? = null
 }
 
 internal data class ReaderLayoutSpec(
@@ -49,10 +52,11 @@ internal data class SeekRequest(
     val chapterIndex: Int,
     val pageIndex: Int,
     val token: Long,
+    val animated: Boolean = false,
 )
 
 /**
- * 阅读会话状态：持有设置、章节分页缓存、当前进度与加载任务。
+ * 阅读会话状态：持有设置、章节分页缓存、当前进度、书签与加载任务。
  * 所有可变状态均在主线程（Compose 作用域）更新。
  */
 @Stable
@@ -92,10 +96,16 @@ internal class ReaderState(
     var showToc by mutableStateOf(false)
         private set
 
+    var showBookmarks by mutableStateOf(false)
+        private set
+
     var showBars by mutableStateOf(false)
         private set
 
     var selectedInfo by mutableStateOf<SelectionInfo?>(null)
+        private set
+
+    var bookmarks by mutableStateOf<List<ReaderBookmark>>(emptyList())
         private set
 
     /** 设置与阅读进度恢复完成。 */
@@ -112,17 +122,25 @@ internal class ReaderState(
     private var pendingSeek by mutableStateOf<SeekRequest?>(null)
     private var anchorParagraph: Int? = null
     private var restoredPage = 0
+    private var lastSavedProgress: ReaderProgress? = null
     private var seekToken = 0L
     private var loadToken = 0L
     private var prepareToken = 0L
     private val holderLoadTokens = HashMap<Int, Long>()
     private var stateJob: Job? = null
     private var prefetchJob: Job? = null
-    private var saveProgressJob: Job? = null
 
     val currentChapter: Chapter? get() = chapters.getOrNull(currentChapterIndex)
 
     val isSeeking: Boolean get() = pendingSeek != null
+
+    val isCurrentPageBookmarked: Boolean
+        get() {
+            val paragraph = currentPage()?.lines?.firstOrNull()?.paragraphIndex ?: return false
+            return bookmarks.any {
+                it.chapterIndex == currentChapterIndex && it.paragraphIndex == paragraph
+            }
+        }
 
     fun restore() {
         if (restoreCompleted) return
@@ -130,9 +148,11 @@ internal class ReaderState(
             val savedConfig = runCatching { store?.loadSettings() }.getOrNull()
             if (savedConfig != null) config = savedConfig
             val progress = runCatching { store?.loadProgress(bookId) }.getOrNull()
+            bookmarks = runCatching { store?.loadBookmarks(bookId) }.getOrNull().orEmpty()
             if (chapters.isNotEmpty()) {
                 currentChapterIndex = (progress?.chapterIndex ?: 0).coerceIn(0, chapters.lastIndex)
                 restoredPage = (progress?.pageIndex ?: 0).coerceAtLeast(0)
+                lastSavedProgress = progress?.let { ReaderProgress(currentChapterIndex, restoredPage) }
             }
             restoreCompleted = true
             ready = true
@@ -208,7 +228,10 @@ internal class ReaderState(
         holder.loadState = ChapterLoadState.LOADING
         holder.errorMessage = null
         try {
-            val content: ChapterContent = loader.load(holder.chapter.id)
+            val content: ChapterContent = holder.content ?: loader.load(holder.chapter.id).also { loaded ->
+                if (holderLoadTokens[chapterIndex] != token) return emptyList()
+                holder.content = loaded
+            }
             val cfg = config
             val topPadding = with(spec.density) { cfg.topFixedPaddingDp.dp.roundToPx() }
             val bottomPadding = with(spec.density) { cfg.bottomAdPaddingDp.dp.roundToPx() }
@@ -251,21 +274,30 @@ internal class ReaderState(
         }
     }
 
-    private fun emitSeek(chapterIndex: Int, pageIndex: Int) {
-        val request = SeekRequest(chapterIndex, pageIndex, ++seekToken)
+    private fun emitSeek(chapterIndex: Int, pageIndex: Int, animated: Boolean = false) {
+        val request = SeekRequest(chapterIndex, pageIndex, ++seekToken, animated)
         pendingSeek = request
         seekRequest = request
         val holder = holders.getOrNull(chapterIndex)
+        val previousChapter = currentChapterIndex
         currentChapterIndex = chapterIndex
         currentPageIndex = pageIndex
         currentPageCount = holder?.pages?.size ?: 0
         anchorParagraph = holder?.pages?.getOrNull(pageIndex)?.lines?.firstOrNull()?.paragraphIndex
+        if (previousChapter != chapterIndex) {
+            chapters.getOrNull(chapterIndex)?.let { onEvent?.invoke(ReaderEvent.ChapterChanged(chapterIndex, it)) }
+        }
     }
 
     fun onSeekHandled(request: SeekRequest) {
         if (pendingSeek?.token != request.token) return
         pendingSeek = null
         applyVisible(request.chapterIndex, request.pageIndex)
+    }
+
+    /** 翻页动画被用户手势或新的跳转打断：丢弃待定位状态，等待列表滚动结束后按实际位置同步。 */
+    fun onSeekCancelled(request: SeekRequest) {
+        if (pendingSeek?.token == request.token) pendingSeek = null
     }
 
     fun onVisiblePageChanged(chapterIndex: Int, pageIndex: Int) {
@@ -286,26 +318,31 @@ internal class ReaderState(
         val pages = holder.pages
         if (pages.isEmpty()) return
         val page = pageIndex.coerceIn(0, pages.lastIndex)
-        val chapterChanged = currentChapterIndex != chapterIndex
         currentChapterIndex = chapterIndex
         currentPageIndex = page
         currentPageCount = pages.size
         anchorParagraph = pages[page].lines.firstOrNull()?.paragraphIndex ?: anchorParagraph
-        scheduleSaveProgress()
-        if (chapterChanged) {
-            chapters.getOrNull(chapterIndex)?.let { onEvent?.invoke(ReaderEvent.ChapterChanged(chapterIndex, it)) }
-            layoutSpec?.let { prefetchNeighbors(chapterIndex, it) }
-        }
+        persistProgressIfChanged()
     }
 
-    fun seekToChapter(chapterIndex: Int, pageIndex: Int = 0) {
+    fun seekToChapter(chapterIndex: Int, pageIndex: Int = 0, paragraphIndex: Int? = null) {
         val spec = layoutSpec ?: return
         if (chapters.isEmpty() || !restoreCompleted) return
         val ci = chapterIndex.coerceIn(0, chapters.lastIndex)
         showToc = false
+        showBookmarks = false
         prefetchJob?.cancel()
         prefetchJob = null
         stateJob?.cancel()
+        pendingSeek = null
+        seekRequest = null
+        if (currentChapterIndex != ci) {
+            currentChapterIndex = ci
+            currentPageIndex = 0
+            currentPageCount = 0
+            anchorParagraph = null
+            chapters.getOrNull(ci)?.let { onEvent?.invoke(ReaderEvent.ChapterChanged(ci, it)) }
+        }
         val holder = holders[ci]
         val token = beginPreparing()
         stateJob = scope.launch {
@@ -316,7 +353,14 @@ internal class ReaderState(
                     loadChapterPages(ci, spec)
                 }
                 if (pages.isEmpty()) return@launch
-                emitSeek(ci, pageIndex.coerceIn(0, pages.lastIndex))
+                var targetPage = pageIndex
+                if (paragraphIndex != null) {
+                    val found = pages.indexOfFirst { pageInfo ->
+                        pageInfo.lines.any { it.paragraphIndex == paragraphIndex }
+                    }
+                    if (found >= 0) targetPage = found
+                }
+                emitSeek(ci, targetPage.coerceIn(0, pages.lastIndex))
                 prefetchNeighbors(ci, spec)
             } finally {
                 endPreparing(token)
@@ -324,23 +368,30 @@ internal class ReaderState(
         }
     }
 
+    private fun canTurnPage(): Boolean {
+        if (!restoreCompleted || isPreparing) return false
+        val pending = pendingSeek ?: return true
+        // 连续快速翻页时允许新的翻页覆盖仍在播放的翻页动画，其他定位（恢复/跳章）期间忽略。
+        return pending.animated && pending.chapterIndex == currentChapterIndex
+    }
+
     fun goToNextPage() {
-        if (pendingSeek != null || !restoreCompleted) return
+        if (!canTurnPage()) return
         val pages = holders.getOrNull(currentChapterIndex)?.pages ?: return
         if (pages.isEmpty()) return
         if (currentPageIndex + 1 < pages.size) {
-            emitSeek(currentChapterIndex, currentPageIndex + 1)
+            emitSeek(currentChapterIndex, currentPageIndex + 1, animated = true)
         } else if (currentChapterIndex + 1 < chapters.size) {
             seekToChapter(currentChapterIndex + 1, 0)
         }
     }
 
     fun goToPreviousPage() {
-        if (pendingSeek != null || !restoreCompleted) return
+        if (!canTurnPage()) return
         val pages = holders.getOrNull(currentChapterIndex)?.pages ?: return
         if (pages.isEmpty()) return
         if (currentPageIndex > 0) {
-            emitSeek(currentChapterIndex, currentPageIndex - 1)
+            emitSeek(currentChapterIndex, currentPageIndex - 1, animated = true)
         } else if (currentChapterIndex > 0) {
             // 目标页超出范围时 seekToChapter 会收敛到上一章最后一页
             seekToChapter(currentChapterIndex - 1, Int.MAX_VALUE)
@@ -393,12 +444,26 @@ internal class ReaderState(
 
     fun toggleSettings() {
         showSettings = !showSettings
-        if (showSettings) showToc = false
+        if (showSettings) {
+            showToc = false
+            showBookmarks = false
+        }
     }
 
     fun toggleToc() {
         showToc = !showToc
-        if (showToc) showSettings = false
+        if (showToc) {
+            showSettings = false
+            showBookmarks = false
+        }
+    }
+
+    fun toggleBookmarksSheet() {
+        showBookmarks = !showBookmarks
+        if (showBookmarks) {
+            showSettings = false
+            showToc = false
+        }
     }
 
     fun toggleBars() {
@@ -428,13 +493,59 @@ internal class ReaderState(
         onEvent?.invoke(ReaderEvent.SentenceCommentClick(line.paragraphIndex, char.sentenceIndex, char.char))
     }
 
-    private fun scheduleSaveProgress() {
-        val stateStore = store ?: return
-        saveProgressJob?.cancel()
-        val progress = ReaderProgress(currentChapterIndex, currentPageIndex)
-        saveProgressJob = scope.launch {
-            delay(300)
-            runCatching { stateStore.saveProgress(bookId, progress) }
+    fun toggleBookmark() {
+        val holder = holders.getOrNull(currentChapterIndex) ?: return
+        val page = holder.pages.getOrNull(currentPageIndex) ?: return
+        val paragraph = page.lines.firstOrNull()?.paragraphIndex ?: return
+        val existing = bookmarks.indexOfFirst {
+            it.chapterIndex == currentChapterIndex && it.paragraphIndex == paragraph
         }
+        val updated = if (existing >= 0) {
+            bookmarks.filterIndexed { index, _ -> index != existing }
+        } else {
+            bookmarks + ReaderBookmark(
+                chapterIndex = currentChapterIndex,
+                chapterTitle = holder.chapter.title,
+                paragraphIndex = paragraph,
+                excerpt = excerptOf(page),
+            )
+        }
+        persistBookmarks(updated)
+    }
+
+    fun removeBookmark(bookmark: ReaderBookmark) {
+        persistBookmarks(
+            bookmarks.filterNot {
+                it.chapterIndex == bookmark.chapterIndex && it.paragraphIndex == bookmark.paragraphIndex
+            }
+        )
+    }
+
+    fun seekToBookmark(bookmark: ReaderBookmark) {
+        seekToChapter(bookmark.chapterIndex, 0, bookmark.paragraphIndex)
+    }
+
+    private fun persistBookmarks(updated: List<ReaderBookmark>) {
+        bookmarks = updated
+        store?.let { stateStore ->
+            scope.launch { runCatching { stateStore.saveBookmarks(bookId, updated) } }
+        }
+    }
+
+    private fun currentPage(): PageInfo? =
+        holders.getOrNull(currentChapterIndex)?.pages?.getOrNull(currentPageIndex)
+
+    private fun excerptOf(page: PageInfo): String {
+        val text = page.lines.take(2).joinToString("") { it.text }
+            .trim { it == '\u3000' || it == ' ' || it == '\n' }
+        return if (text.length > 40) text.take(40) + "…" else text
+    }
+
+    private fun persistProgressIfChanged() {
+        val stateStore = store ?: return
+        val progress = ReaderProgress(currentChapterIndex, currentPageIndex)
+        if (progress == lastSavedProgress) return
+        lastSavedProgress = progress
+        scope.launch { runCatching { stateStore.saveProgress(bookId, progress) } }
     }
 }

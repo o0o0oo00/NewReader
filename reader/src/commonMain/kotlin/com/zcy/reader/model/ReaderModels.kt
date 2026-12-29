@@ -1,5 +1,7 @@
 package com.zcy.reader.model
 
+import kotlinx.serialization.Serializable
+
 /** 目录中的一章（轻量元数据，不含正文）。 */
 data class Chapter(
     val id: String,
@@ -37,4 +39,16 @@ fun interface ChapterContentLoader {
 data class SelectionInfo(
     val paragraphIndex: Int = -1,
     val sentenceIndex: Int = -1,
+)
+
+/**
+ * 书签：按“章 + 段落”锚定，字号/行距变化重新分页后仍能定位到对应内容。
+ * [excerpt] 为添加时所在页的文本摘要，仅用于列表展示。
+ */
+@Serializable
+data class ReaderBookmark(
+    val chapterIndex: Int,
+    val chapterTitle: String,
+    val paragraphIndex: Int,
+    val excerpt: String = "",
 )

@@ -6,6 +6,13 @@ import com.zcy.reader.model.ChapterContentLoader
 import com.zcy.reader.model.ParagraphComment
 import kotlinx.coroutines.delay
 
+/** 示例评论数据（真实项目中由宿主的评论服务提供）。 */
+data class SampleComment(
+    val author: String,
+    val text: String,
+    val meta: String = "",
+)
+
 /**
  * 示例书：六篇公有领域古文，按章懒加载，并附带少量段评/句评演示可选批注能力。
  */
@@ -106,4 +113,107 @@ object SampleBook {
             阁中帝子今何在？槛外长江空自流。
         """.trimIndent().replace("\n", "\n　　").let { "　　$it" },
     )
+
+    private val paragraphThreads: Map<String, Map<Int, List<SampleComment>>> = mapOf(
+        "taohuayuan" to mapOf(
+            0 to listOf(
+                SampleComment("书友_清风", "开篇就把人一下带进桃花源里了，画面感很强。", "2 小时前"),
+                SampleComment("书友_南山", "“缘溪行，忘路之远近”，这七个字太有味道。", "1 小时前"),
+                SampleComment("书友_青衫", "很喜欢这种不急不缓的叙述节奏。", "昨天"),
+            ),
+            2 to listOf(
+                SampleComment("书友_听雨", "“不足为外人道也”留白极妙，读到这里心里一紧。", "3 小时前"),
+                SampleComment("书友_归舟", "越读越觉得桃源不只是地方，也是一种心境。", "昨天"),
+            ),
+        ),
+        "yueyanglou" to mapOf(
+            2 to listOf(
+                SampleComment("书友_明月", "阴雨天的洞庭湖写得让人发冷，气氛拉满。", "5 小时前"),
+                SampleComment("书友_临川", "“满目萧然，感极而悲者矣”，迁客骚人的心境全在这一句。", "4 小时前"),
+            ),
+            3 to listOf(
+                SampleComment("书友_清风", "晴天这一段一下亮起来了，和上一段对比真鲜明。", "2 小时前"),
+                SampleComment("书友_南山", "“浮光跃金，静影沉璧”，写得太美了。", "1 小时前"),
+                SampleComment("书友_听雨", "一阴一晴，两种心境，范公笔力惊人。", "昨天"),
+            ),
+        ),
+        "zuiwengting" to mapOf(
+            0 to listOf(
+                SampleComment("书友_归舟", "“环滁皆山也”开门见山，干净利落。", "6 小时前"),
+                SampleComment("书友_青衫", "跟着文字一路走到醉翁亭，移步换景很舒服。", "5 小时前"),
+                SampleComment("书友_明月", "“醉翁之意不在酒”原来出自这里。", "昨天"),
+            ),
+        ),
+        "tengwangge" to mapOf(
+            2 to listOf(
+                SampleComment("书友_临川", "“落霞与孤鹜齐飞，秋水共长天一色”，千古名句不必多说。", "10 分钟前"),
+                SampleComment("书友_清风", "色彩和动静都写活了，隔着千年还能看见那片江天。", "8 分钟前"),
+                SampleComment("书友_听雨", "这段值得抄下来反复读。", "昨天"),
+            ),
+            4 to listOf(
+                SampleComment("书友_南山", "“老当益壮，宁移白首之心”，读来血气上涌。", "2 小时前"),
+                SampleComment("书友_归舟", "王勃写这篇时还很年轻，却把失意和志气都写透了。", "1 小时前"),
+            ),
+        ),
+    )
+
+    private val sentenceThreadPool: List<List<SampleComment>> = listOf(
+        listOf(
+            SampleComment("书友_听雨", "这句是全文名句，忍不住画了波浪线。", "3 小时前"),
+            SampleComment("书友_归舟", "每次读到这里都很有感触。", "昨天"),
+        ),
+        listOf(
+            SampleComment("书友_临川", "节奏和用字都值得反复品。", "4 小时前"),
+            SampleComment("书友_青衫", "摘抄本上又多了一句。", "昨天"),
+        ),
+        listOf(
+            SampleComment("书友_明月", "短短一句就把气氛点出来了。", "5 小时前"),
+            SampleComment("书友_清风", "同意楼上，读起来特别顺。", "3 小时前"),
+        ),
+    )
+
+    private val sentenceThreads: Map<String, Map<Int, List<SampleComment>>> = mapOf(
+        "taohuayuan" to mapOf(
+            4 to listOf(
+                SampleComment("书友_南山", "“不足为外人道也”，读到这里忽然有点怅然。", "3 小时前"),
+                SampleComment("书友_听雨", "留白比写满更有余味。", "1 小时前"),
+            ),
+        ),
+        "tengwangge" to mapOf(
+            8 to listOf(
+                SampleComment("书友_临川", "这句气势太足了，必须评论一下。", "20 分钟前"),
+                SampleComment("书友_归舟", "背下来之后每次登高都会想起。", "昨天"),
+            ),
+        ),
+    )
+
+    fun paragraphThread(chapterId: String, paragraphIndex: Int): List<SampleComment> =
+        paragraphThreads[chapterId]?.get(paragraphIndex)
+            ?: listOf(
+                SampleComment("书友_清风", "这一段写得很耐读，忍不住多看了几遍。", "2 小时前"),
+                SampleComment("书友_南山", "画面感一下就出来了，古人落笔真讲究。", "1 小时前"),
+            )
+
+    fun sentenceThread(chapterId: String, sentenceIndex: Int): List<SampleComment> =
+        sentenceThreads[chapterId]?.get(sentenceIndex)
+            ?: sentenceThreadPool[(sentenceIndex.coerceAtLeast(0)) % sentenceThreadPool.size]
+
+    /** 按引擎相同的规则（。！？… 断句，全章连续计数）取出句评对应的原句文本。 */
+    fun sentenceText(chapterId: String, sentenceIndex: Int): String {
+        val body = contents[chapterId] ?: return ""
+        val paragraphs = body.split('\n').map { line ->
+            line.trim { ch -> ch.code <= 0x20 || ch == '\u3000' }
+        }
+        var counter = 0
+        val buffer = StringBuilder()
+        for (paragraph in paragraphs) {
+            if (paragraph.isEmpty()) continue
+            for (ch in paragraph) {
+                if (counter == sentenceIndex) buffer.append(ch)
+                if (ch == '。' || ch == '！' || ch == '？' || ch == '…') counter++
+            }
+        }
+        return buffer.toString().trim()
+    }
+
 }

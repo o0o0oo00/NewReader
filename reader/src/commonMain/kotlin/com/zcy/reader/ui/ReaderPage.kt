@@ -25,11 +25,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zcy.reader.config.LongPressAction
+import com.zcy.reader.config.ReaderFontFamily
 import com.zcy.reader.model.PageInfo
 import com.zcy.reader.model.SelectionInfo
 import com.zcy.reader.model.TextLine
@@ -46,8 +48,12 @@ internal fun ReaderPageItem(
     val config = state.config
     val textConfig = config.textConfig
     val colorScheme = MaterialTheme.colorScheme
-    val textStyle = remember(textConfig.fontSize, colorScheme.onBackground) {
-        TextStyle(fontSize = textConfig.fontSize.sp, color = colorScheme.onBackground)
+    val textStyle = remember(textConfig.fontSize, textConfig.fontFamily, colorScheme.onBackground) {
+        TextStyle(
+            fontSize = textConfig.fontSize.sp,
+            fontFamily = textConfig.fontFamily.toComposeFontFamily(),
+            color = colorScheme.onBackground,
+        )
     }
     val measurer = rememberTextMeasurer()
     val layoutCache = remember(page, measurer, textStyle) { HashMap<String, TextLayoutResult>() }
@@ -88,10 +94,11 @@ internal fun ReaderPageItem(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(page, config.longPressAction) {
+                .pointerInput(page, config.longPressAction, config.tapToTurnPages) {
+                    val viewportWidthPx = size.width.toFloat()
                     detectTapGestures(
                         onLongPress = { position -> handleLongPress(position, page, state) },
-                        onTap = { position -> handleTap(position, page, state) },
+                        onTap = { position -> handleTap(position, page, state, viewportWidthPx) },
                     )
                 }
         )
@@ -110,7 +117,14 @@ private fun handleLongPress(position: Offset, page: PageInfo, state: ReaderState
     )
 }
 
-private fun handleTap(position: Offset, page: PageInfo, state: ReaderState) {
+internal fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
+    ReaderFontFamily.DEFAULT -> FontFamily.Default
+    ReaderFontFamily.SERIF -> FontFamily.Serif
+    ReaderFontFamily.SANS_SERIF -> FontFamily.SansSerif
+    ReaderFontFamily.MONOSPACE -> FontFamily.Monospace
+}
+
+private fun handleTap(position: Offset, page: PageInfo, state: ReaderState, viewportWidthPx: Float) {
     for (line in page.lines) {
         if (position.y < line.top || position.y > line.bottom) continue
         val bubble = line.bubbleRect
@@ -126,6 +140,18 @@ private fun handleTap(position: Offset, page: PageInfo, state: ReaderState) {
                 state.notifySentenceCommentClick(line, ch)
                 return
             }
+        }
+    }
+    val config = state.config
+    if (config.tapToTurnPages && !state.showBars && viewportWidthPx > 0f) {
+        val fraction = position.x / viewportWidthPx
+        if (fraction < 0.32f) {
+            state.goToPreviousPage()
+            return
+        }
+        if (fraction > 0.68f) {
+            state.goToNextPage()
+            return
         }
     }
     state.handleEmptyAreaTap()

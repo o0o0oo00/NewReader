@@ -5,8 +5,9 @@
 当前版本优先保证 **Android + Desktop JVM** 双端可用，`reader/` 是单个 KMP 库模块，`sample/` 是双端最小示例。
 
 <p>
-  <img src="docs/images/reader-light.png" alt="浅色阅读界面" width="420" />
-  <img src="docs/images/reader-dark.png" alt="深色阅读界面" width="420" />
+  <img src="docs/images/home.png" alt="示例书架首页" width="300" />
+  <img src="docs/images/reader-light.png" alt="浅色阅读界面" width="370" />
+  <img src="docs/images/reader-dark.png" alt="深色阅读界面" width="370" />
 </p>
 
 ## 特性
@@ -14,21 +15,22 @@
 - **自研分页排版引擎**：按视口分页、断行、两端对齐、中文自动首行缩进（`　　`），处理 emoji / 代理对字符；纯函数 `layoutPages(...)` 可脱离 UI 单测。
 - **双端平台层**：Android 使用 `StaticLayout` / `TextPaint`，Desktop 使用 Compose `TextMeasurer`；公共代码不依赖 `android.graphics`。
 - **两种阅读模式**：竖滑（连续滚动，跨章自动衔接）与横滑（分页翻页，带吸附）。
-- **阅读设置**：4 套主题（浅色 / 深色 / 绿色 / 黄色）、字号与边距档位（联动行距与段距）、亮度遮罩、夜间模式开关、长按按段落 / 按句子。
-- **目录与进度**：底部 / 顶部栏、目录跳转、进度滑块、页码进度条；阅读进度按 `bookId` 独立保存（300ms 防抖），设置全局保存。
+- **阅读设置**：4 套主题（浅色 / 深色 / 绿色 / 黄色）、字体（默认 / 宋体 / 黑体 / 等宽）、字号与边距档位、行距（紧凑 / 标准 / 宽松）、亮度遮罩、夜间模式开关、长按按段落 / 按句子、点击屏幕左右翻页开关。
+- **点击翻页与动画**：开启“点击左右翻页”后，隐藏菜单时点屏幕左侧 32% 上一页、右侧 32% 下一页，中间切换菜单；章内翻页带动画，跨章自动切换，连续点击可打断上一次翻页动画。
+- **目录、书签与进度**：顶栏 / 底栏、目录跳转、章节进度滑块、页码与全书百分比进度条；右上角书签按钮一键添加 / 取消当前页书签，书签面板支持跳转与删除；阅读进度按 `bookId` 独立保存，设置与书签全局 / 按书籍持久化。
 - **批注能力（可选）**：段评气泡（显示总数、点击回调）、句评波浪线（点击回调）、长按选区回调；不提供数据时就是普通纯文本阅读器。
-- **按章懒加载与预取**：仅加载当前章及相邻章节，边界页和占位页均支持加载失败重试。
+- **按章懒加载与预取**：仅加载当前章及相邻章节，边界页和占位页均支持加载失败重试；切换字体 / 字号 / 行距时会缓存已加载章节内容，不重复调用宿主加载器。
 - **桌面交互**：方向键 / `PageUp` / `PageDown` / 空格翻页，横滑模式下鼠标滚轮翻页。
-- **可插拔持久化**：内置 `JsonFileReaderStateStore`（跨平台文件实现）和 `InMemoryReaderStateStore`，宿主可以实现 `ReaderStateStore` 接入数据库或云端。
+- **可插拔持久化**：内置 `JsonFileReaderStateStore`（跨平台文件实现，写入使用临时文件 + 原子替换）和 `InMemoryReaderStateStore`，宿主可以实现 `ReaderStateStore` 接入数据库或云端。
 
-### v1 暂未包含
+### 当前版本暂未包含
 
-以下能力在当前版本中被刻意移除或尚未实现，后续按需补充：
+以下能力在当前版本中尚未实现，后续按需补充：
 
-- 翻页动画、自动滚动、繁体切换、字体切换、自定义背景色（这些开关在本版本中已剪掉，只保留真实生效的能力）。
+- 自动滚动、繁体切换、自定义背景色（只保留真实生效的能力，不放置无效开关）。
+- 章内搜索、划词笔记面板（目前仅提供选择 / 批注点击事件回调；示例中通过 `ModalBottomSheet` 演示段评 / 句评弹层）。
 - iOS / Web 目标（公共代码与 expect/actual 边界已按多端设计预留，但尚未配置目标与 CI）。
-- Maven 发布（v1 以源码模块形式集成）。
-- 章内搜索、书签、划词笔记面板（目前仅提供选择 / 批注点击事件回调）。
+- Maven 发布（当前以源码模块形式集成）。
 
 ## 仓库结构
 
@@ -66,7 +68,7 @@ NewReader/
 
 > `gradle/wrapper/gradle-wrapper.properties` 默认使用腾讯云镜像下载 Gradle；海外网络可自行将 `distributionUrl` 改为 `https://services.gradle.org/distributions/gradle-9.6.1-bin.zip`（sha256 校验值不变）。CI 使用 `gradle/actions/setup-gradle` 安装官方 Gradle 9.6.1。
 
-示例正文为 6 篇公版古文（《桃花源记》《岳阳楼记》《醉翁亭记》《陋室铭》《爱莲说》《滕王阁序》），内置了少量示例段评与句评数据，用来演示气泡、波浪线和事件回调。
+示例应用包含一个书架首页（展示上次阅读进度）和一个阅读页：正文为 6 篇公版古文（《桃花源记》《岳阳楼记》《醉翁亭记》《陋室铭》《爱莲说》《滕王阁序》），内置了少量示例段评与句评数据，用来演示气泡、波浪线、事件回调和 `ModalBottomSheet` 批注弹层。
 
 ## 宿主接入
 
@@ -162,23 +164,29 @@ interface ReaderStateStore {
     suspend fun saveSettings(config: ReaderConfig)
     suspend fun loadProgress(bookId: String): ReaderProgress?
     suspend fun saveProgress(bookId: String, progress: ReaderProgress)
+    suspend fun loadBookmarks(bookId: String): List<ReaderBookmark> = emptyList()
+    suspend fun saveBookmarks(bookId: String, bookmarks: List<ReaderBookmark>) {}
 }
 ```
 
-- 设置全局共享，进度按 `bookId` 隔离。
-- 内置 `JsonFileReaderStateStore(directory)`：在目录下写入 `settings.json` 与 `progress.json`（文件损坏或字段缺失会回退默认值）。Android 示例写入 `filesDir/newreader-sample`，Desktop 示例写入 `~/.newreader-sample`。
+- 设置全局共享，进度与书签按 `bookId` 隔离。
+- 内置 `JsonFileReaderStateStore(directory)`：在目录下写入 `settings.json`、`progress.json` 与 `bookmarks.json`（文件损坏或字段缺失会回退默认值，所有读写通过 `Mutex` 串行化，写入使用临时文件 + 原子移动）。Android 示例写入 `filesDir/newreader-sample`，Desktop 示例写入 `~/.newreader-sample`。
+- 书签方法带默认实现，已有的自定义 `ReaderStateStore` 实现无需修改即可编译，不接书签时退化为仅内存保存。
 - 实现 `ReaderStateStore` 即可接入 DataStore、SQLite、Room 或云端同步。
-- `ReaderConfig` 字段：`theme`、`brightness`、`textConfig`、`readingMode`、`longPressAction`、`showProgress`、`topFixedPaddingDp`、`bottomAdPaddingDp`。
+- `ReaderConfig` 字段：`theme`、`brightness`、`textConfig`（`fontSizeIndex`、`paddingIndex`、`fontFamily`、`lineSpacingLevel`）、`readingMode`、`longPressAction`、`tapToTurnPages`、`showProgress`、`topFixedPaddingDp`、`bottomAdPaddingDp`。
+- `ReaderBookmark` 字段：`chapterIndex`、`chapterTitle`、`paragraphIndex`、`excerpt`；跳转书签时会定位到包含该段落的页面。
 
 ### 4. 交互一览
 
 | 区域 / 输入 | 行为 |
 | --- | --- |
-| 点击正文空白处 | 切换顶栏 / 底栏显示（`EmptyAreaTap`） |
-| 顶栏 | 章节标题，`onBack != null` 时显示返回按钮 |
-| 底栏 | 目录、设置、夜间模式切换 |
-| 设置面板 | 章节进度滑块、主题、字号、亮度、阅读模式、长按方式 |
+| 点击屏幕中间（或点击空白处） | 切换顶栏 / 底栏显示（`EmptyAreaTap`） |
+| 点击屏幕左侧 32% / 右侧 32% | 开启“点击屏幕左右翻页”且菜单隐藏时：上一页 / 下一页；章末与章首自动跨章 |
+| 顶栏 | 章节标题、返回按钮（`onBack != null` 时）、书签按钮（已加书签为实心图标） |
+| 底栏 | 目录、书签、设置、夜间模式切换 |
+| 设置面板 | 章节进度滑块、主题、字体、字号、行距、亮度、阅读模式、长按方式、点击屏幕左右翻页开关 |
 | 目录面板 | 跳转到任意章节 |
+| 书签面板 | 列出已加书签（章节标题 + 摘要），点击跳转，右侧按钮删除 |
 | 点击段评气泡 / 句评波浪线 | 触发对应批注事件 |
 | 长按正文 | 更新选区并触发 `SelectionChanged` |
 | 横滑模式 | 左右滑动翻页；章末 / 章首边界页自动切换章节；鼠标滚轮上下翻页 |
@@ -228,8 +236,9 @@ v1 不发布 Maven 构件，推荐将 `reader/` 目录以子模块或直接复�
 
 - [ ] iOS 目标（需要 macOS 构建环境与 CI）与 Web 目标。
 - [ ] Maven 发布（`com.zcy.reader` 坐标），降低宿主接入成本。
-- [ ] 章内搜索、书签、划词笔记与批注面板 UI。
-- [ ] 翻页动画、自动滚动等可选阅读增强（在真实可用后再恢复开关）。
+- [ ] 章内搜索、划词笔记与批注面板 UI。
+- [ ] 自动滚动、繁体切换、自定义背景色等可选阅读增强。
+- [ ] 内置字体资源（目前字体切换使用系统字体族，中文在部分桌面系统上可能回退到同一字体）。
 
 ## 许可证
 

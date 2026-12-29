@@ -1,6 +1,7 @@
 package com.zcy.reader.state
 
 import com.zcy.reader.config.ReaderConfig
+import com.zcy.reader.model.ReaderBookmark
 import kotlinx.serialization.Serializable
 
 /** 某本书的阅读位置。 */
@@ -24,12 +25,17 @@ interface ReaderStateStore {
     suspend fun loadProgress(bookId: String): ReaderProgress?
 
     suspend fun saveProgress(bookId: String, progress: ReaderProgress)
+
+    suspend fun loadBookmarks(bookId: String): List<ReaderBookmark> = emptyList()
+
+    suspend fun saveBookmarks(bookId: String, bookmarks: List<ReaderBookmark>) {}
 }
 
 /** 仅内存保存的实现，适合测试、预览或不需要持久化的宿主。 */
 class InMemoryReaderStateStore : ReaderStateStore {
     private var settings: ReaderConfig? = null
     private val progress = mutableMapOf<String, ReaderProgress>()
+    private val bookmarks = mutableMapOf<String, List<ReaderBookmark>>()
 
     override suspend fun loadSettings(): ReaderConfig? = settings
 
@@ -41,5 +47,11 @@ class InMemoryReaderStateStore : ReaderStateStore {
 
     override suspend fun saveProgress(bookId: String, progress: ReaderProgress) {
         this.progress[bookId] = progress
+    }
+
+    override suspend fun loadBookmarks(bookId: String): List<ReaderBookmark> = bookmarks[bookId].orEmpty()
+
+    override suspend fun saveBookmarks(bookId: String, bookmarks: List<ReaderBookmark>) {
+        if (bookmarks.isEmpty()) this.bookmarks.remove(bookId) else this.bookmarks[bookId] = bookmarks
     }
 }

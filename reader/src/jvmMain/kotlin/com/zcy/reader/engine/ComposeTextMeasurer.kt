@@ -6,11 +6,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer as ComposeTextMeasurerApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
+import com.zcy.reader.config.ReaderFontFamily
 import kotlin.math.roundToInt
 
 @Composable
@@ -27,10 +29,18 @@ internal class ComposeTextMeasurer(
 ) : TextMeasurer {
 
     private var lastTextSize = -1f
+    private var lastFontFamily: ReaderFontFamily? = null
     private val charWidths = HashMap<Char, Float>()
 
-    private fun style(textSizePx: Float): TextStyle = with(density) {
-        TextStyle(fontSize = textSizePx.toSp())
+    private fun style(textSizePx: Float, fontFamily: ReaderFontFamily): TextStyle = with(density) {
+        TextStyle(fontSize = textSizePx.toSp(), fontFamily = fontFamilyOf(fontFamily))
+    }
+
+    private fun fontFamilyOf(fontFamily: ReaderFontFamily): FontFamily = when (fontFamily) {
+        ReaderFontFamily.DEFAULT -> FontFamily.Default
+        ReaderFontFamily.SERIF -> FontFamily.Serif
+        ReaderFontFamily.SANS_SERIF -> FontFamily.SansSerif
+        ReaderFontFamily.MONOSPACE -> FontFamily.Monospace
     }
 
     override fun measure(
@@ -38,15 +48,17 @@ internal class ComposeTextMeasurer(
         textSize: Float,
         maxWidth: Int,
         letterSpacing: Float,
+        fontFamily: ReaderFontFamily,
     ): TextMeasureResult {
         if (text.isEmpty() || maxWidth <= 0) return EMPTY_RESULT
-        if (textSize != lastTextSize) {
+        if (textSize != lastTextSize || fontFamily != lastFontFamily) {
             lastTextSize = textSize
+            lastFontFamily = fontFamily
             charWidths.clear()
         }
         val layout = textMeasurer.measure(
             text = AnnotatedString(text),
-            style = style(textSize),
+            style = style(textSize, fontFamily).copy(letterSpacing = with(density) { letterSpacing.toSp() }),
             overflow = TextOverflow.Clip,
             softWrap = true,
             maxLines = Int.MAX_VALUE,
@@ -79,12 +91,16 @@ internal class ComposeTextMeasurer(
         )
     }
 
-    override fun measureChar(c: Char): Float {
+    override fun measureChar(c: Char, fontFamily: ReaderFontFamily): Float {
         if (lastTextSize <= 0f) return 0f
+        if (fontFamily != lastFontFamily) {
+            lastFontFamily = fontFamily
+            charWidths.clear()
+        }
         return charWidths.getOrPut(c) {
             val layout = textMeasurer.measure(
                 text = AnnotatedString(c.toString()),
-                style = style(lastTextSize),
+                style = style(lastTextSize, fontFamily),
                 overflow = TextOverflow.Clip,
                 softWrap = false,
                 maxLines = 1,

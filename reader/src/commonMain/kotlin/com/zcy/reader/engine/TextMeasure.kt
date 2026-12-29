@@ -1,5 +1,7 @@
 package com.zcy.reader.engine
 
+import com.zcy.reader.config.ReaderFontFamily
+
 /** 一次文本测量的结果，行号与字符索引均对应传入的原始文本。 */
 data class TextMeasureResult(
     val lineCount: Int,
@@ -36,8 +38,9 @@ interface TextMeasurer {
         textSize: Float,
         maxWidth: Int,
         letterSpacing: Float = 0f,
+        fontFamily: ReaderFontFamily = ReaderFontFamily.DEFAULT,
     ): TextMeasureResult
 
     /** 测量单个字符的宽度（px），字号沿用最近一次 [measure] 的 textSize。 */
-    fun measureChar(c: Char): Float
+    fun measureChar(c: Char, fontFamily: ReaderFontFamily = ReaderFontFamily.DEFAULT): Float
 }

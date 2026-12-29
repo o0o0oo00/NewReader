@@ -1,11 +1,13 @@
 package com.zcy.reader.engine
 
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.zcy.reader.config.ReaderFontFamily
 
 @Composable
 internal actual fun rememberReaderTextMeasurer(): TextMeasurer = remember { AndroidTextMeasurer() }
@@ -17,6 +19,7 @@ internal class AndroidTextMeasurer : TextMeasurer {
         isSubpixelText = true
     }
     private var widthsTextSize = -1f
+    private var lastFontFamily: ReaderFontFamily? = null
     private var fullWidth = 0f
     private val charWidths = HashMap<Char, Float>()
 
@@ -25,12 +28,16 @@ internal class AndroidTextMeasurer : TextMeasurer {
         textSize: Float,
         maxWidth: Int,
         letterSpacing: Float,
+        fontFamily: ReaderFontFamily,
     ): TextMeasureResult {
         if (text.isEmpty() || maxWidth <= 0) return EMPTY_RESULT
 
-        if (textSize != widthsTextSize) {
+        if (textSize != widthsTextSize || fontFamily != lastFontFamily) {
             widthsTextSize = textSize
+            lastFontFamily = fontFamily
+            paint.typeface = typefaceFor(fontFamily)
             charWidths.clear()
+            fullWidth = 0f
         }
         paint.textSize = textSize
         paint.letterSpacing = letterSpacing
@@ -67,8 +74,14 @@ internal class AndroidTextMeasurer : TextMeasurer {
         )
     }
 
-    override fun measureChar(c: Char): Float {
+    override fun measureChar(c: Char, fontFamily: ReaderFontFamily): Float {
         if (widthsTextSize <= 0f) return 0f
+        if (fontFamily != lastFontFamily) {
+            lastFontFamily = fontFamily
+            paint.typeface = typefaceFor(fontFamily)
+            charWidths.clear()
+            fullWidth = 0f
+        }
         if (isFullWidth(c)) {
             if (fullWidth == 0f) {
                 val w = FloatArray(1)
@@ -82,6 +95,13 @@ internal class AndroidTextMeasurer : TextMeasurer {
             paint.getTextWidths(c.toString(), w)
             w[0]
         }
+    }
+
+    private fun typefaceFor(fontFamily: ReaderFontFamily): Typeface = when (fontFamily) {
+        ReaderFontFamily.DEFAULT -> Typeface.DEFAULT
+        ReaderFontFamily.SERIF -> Typeface.create("serif", Typeface.NORMAL)
+        ReaderFontFamily.SANS_SERIF -> Typeface.create("sans-serif", Typeface.NORMAL)
+        ReaderFontFamily.MONOSPACE -> Typeface.create("monospace", Typeface.NORMAL)
     }
 
     private companion object {
