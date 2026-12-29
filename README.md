@@ -4,6 +4,8 @@
 
 当前版本优先保证 **Android + Desktop JVM** 双端可用，`reader/` 是阅读器 KMP 库模块，`source/` 是简版 Legado 书源规则引擎，`sample/` 是双端最小示例（含本地示例书和在线书源阅读）。
 
+> 第一次使用？直接看下面的 [使用指南](#使用指南)：几分钟跑通示例、导入书源、搜索看书，以及在自己的 App 里接入阅读器与书源模块。
+
 <p>
   <img src="docs/images/home.png" alt="示例书架首页" width="300" />
   <img src="docs/images/reader-light.png" alt="浅色阅读界面" width="370" />
@@ -85,23 +87,114 @@ NewReader/
 
 > `gradle/wrapper/gradle-wrapper.properties` 默认使用腾讯云镜像下载 Gradle；海外网络可自行将 `distributionUrl` 改为 `https://services.gradle.org/distributions/gradle-9.6.1-bin.zip`（sha256 校验值不变）。CI 使用 `gradle/actions/setup-gradle` 安装官方 Gradle 9.6.1。
 
-示例应用包含书架首页、搜索页、书源管理页和阅读页：
-- 本地示例书：6 篇公版古文（《桃花源记》《岳阳楼记》《醉翁亭记》《陋室铭》《爱莲说》《滕王阁序》），内置少量示例段评与句评数据，用来演示气泡、波浪线、事件回调和 `ModalBottomSheet` 批注弹层。
-- 在线书源：首页点「书源」导入 Legado 书源——粘贴书源 JSON 文本、书源列表链接（如 `https://legado.aoaostar.com/sources/71e56d4f.json`，XIU2 合集共 22 个）或 `legado://import/bookSource?src=...` 链接都可以（也可用内置的 `sample/mock/sources.json`）；点「搜索」按书名 / 作者并发搜索所有启用书源，结果可加入书架或直接阅读（自动加入书架），点书架卡片可继续阅读。书源、书架分别保存在数据目录的 `sources.json` 与 `shelf.json`，阅读进度 / 设置 / 书签与本地书共用同一个 `ReaderStateStore`；已读章节写入数据目录的 `chapters/`（`JsonFileChapterCache`），再次打开直接读本地，首页「清除章节缓存」可清空，从书架移除在线书时同时删除该书的章节缓存。
+## 使用指南
 
-> 公网书源多数依赖 JS 规则（例如起点、番茄等），简版会跳过或只取非 JS 部分。实测可直接用 XIU2 合集里的「酷我小说」（`http://appi.kuwo.cn`，纯 JSON API）搜索并完整阅读整本书。
+> 第一次来？按这一节走一遍就能跑起来。只想看 API 细节可跳到 [宿主接入](#宿主接入)。
 
-离线体验在线书源（无需公网书源）：
+### 1. 示例应用怎么用
+
+示例有四个页面：书架首页、搜索、书源管理、阅读页。本地书和在线书共用同一套阅读界面、设置、书签和进度。
+
+**本地示例书**：首页点「继续阅读」打开《古文观止》选读（6 篇公版古文，带段评 / 句评示例）。阅读页里：点屏幕中间显示菜单与底栏（目录、书签、设置、夜间模式）；开启「点击屏幕左右翻页」后，点屏幕左侧 32% 上一页、右侧 32% 下一页，章末自动进入下一章；长按正文选中段落，点段评气泡查看评论弹层。
+
+**在线书源**（四步）：
+
+1. **导入书源**：首页点「书源」→ 把书源内容粘进输入框 → 点「导入书源」。支持三种输入：
+   - **书源 JSON 文本**：从「阅读」(Legado) 导出的书源文件内容，`[...]` 数组或 `{"bookSource":[...]}` 包裹对象都可以，一次可导入多个书源；
+   - **书源列表链接**：例如 `https://legado.aoaostar.com/sources/71e56d4f.json`（XIU2 合集，22 个书源）；
+   - **Legado 导入链接**：`legado://import/bookSource?src=https://...json`。
+
+   导入后会出现在列表里，可随时开关启用或删除；重复导入同一个 `bookSourceUrl` 会覆盖更新。
+2. **搜索**：首页点「搜索」→ 输入书名或作者（如 `斗罗大陆`）→ 点「搜索」。会并发请求所有**已启用**书源，结果显示书名、作者、来源书源、分类与简介。点「加入书架」收藏，或直接点「阅读」（阅读时会自动加入书架）。
+3. **书架**：返回首页，「在线书架」列出已收藏的在线书，点卡片继续阅读（恢复上次进度），点「移除」从书架删除并清掉该书的章节缓存。
+4. **阅读**：与本地书完全一致（目录 / 书签 / 设置 / 点击翻页 / 进度保存）。
+
+> 公网书源多数依赖 JS 规则（起点、番茄等），简版会跳过或只取非 JS 部分，所以一次搜索常常只有部分书源出结果（界面会提示「N 个书源出错」）。实测 XIU2 合集里的「酷我小说」（`http://appi.kuwo.cn`，纯 JSON API）可以搜索、拉取 700+ 章目录并完整阅读。
+
+**离线试用（不用公网书源）**：
 
 ```powershell
 # 1. 启动本地假书站（监听 8765 端口）
 python sample/mock/server.py
 # 2. 另一个终端运行 Desktop 示例
 ./gradlew :sample:desktop:run
-# 3. 应用内：书源 → 粘贴 sample/mock/sources.json 内容 → 导入书源 → 搜索任意关键词 → 阅读
+# 3. 应用内：书源 → 粘贴 sample/mock/sources.json 的内容 → 导入书源 → 搜索任意关键词 → 阅读
 ```
 
-> Android 模拟器访问宿主机请把 `sample/mock/sources.json` 中的 `127.0.0.1` 改为 `10.0.2.2`。示例 APK 已声明 `INTERNET` 权限并允许明文 HTTP（`usesCleartextTraffic`），正式接入请按需收紧。
+> Android 模拟器访问宿主机时，把 `sample/mock/sources.json` 里的 `127.0.0.1` 改成 `10.0.2.2`。示例 APK 已声明 `INTERNET` 权限并允许明文 HTTP（`usesCleartextTraffic`），正式接入请按需收紧。
+
+**Android 运行**：
+
+```powershell
+# 构建并安装（ADB 已在 PATH 或使用 Android SDK platform-tools 里的 adb）
+./gradlew :sample:android:assembleDebug
+adb install -r sample/android/build/outputs/apk/debug/android-debug.apk
+```
+
+**数据存在哪**：Desktop 在 `~/.newreader-sample/`，Android 在应用私有目录 `files/newreader-sample/`：
+
+| 文件 / 目录 | 内容 | 说明 |
+| --- | --- | --- |
+| `sources.json` | 已导入书源 | 示例 `SampleRepository` 管理 |
+| `shelf.json` | 在线书架 | 示例 `SampleRepository` 管理 |
+| `chapters/` | 章节正文缓存 | `JsonFileChapterCache`；首页底部「清除章节缓存」一键清空 |
+| `settings.json` / `progress.json` / `bookmarks.json` | 阅读设置 / 进度 / 书签 | `JsonFileReaderStateStore` |
+
+### 2. 在自己的 App 里用阅读器（`:reader`）
+
+最小调用见下文 [宿主接入 · 1. 最小调用](#1-最小调用)。预取无需任何配置，自动生效；要开启本地章节缓存，只需要多传一个 `chapterCache`：
+
+```kotlin
+val dataDir = filesDir.absolutePath + "/newreader"          // 自己选一个可写目录
+val chapterCache = JsonFileChapterCache("$dataDir/chapters") // 或自行实现 ChapterCache
+
+ReaderScreen(
+    bookId = book.id,
+    chapters = book.chapters,
+    chapterLoader = ChapterContentLoader { chapterId -> fetchChapter(chapterId) },
+    stateStore = JsonFileReaderStateStore(dataDir),          // 可选
+    chapterCache = chapterCache,                             // 可选，推荐
+    onBack = { finish() },
+)
+```
+
+- **预取自动生效**：当前章加载并排版完成后自动预取前后章节——先上后下、每侧最多 3 章、两侧累计约 3 万字（每侧至少保底 1 章）。预取与当前章共享同一份在途请求，同一章不会被重复请求；切到正在预取的章会直接接上等待。
+- **内存 LRU**：最近 16 章的分页结果留在内存，超出后淘汰最久未读的分页但保留正文（回来时直接重排，不再请求）。
+- **本地缓存流程**：内存 → `ChapterCache` → `chapterLoader`。命中且未过期时**不调用 loader**（断网也能看）；未命中才请求并写回缓存。
+- **过期判断**：缓存条目与当前 `Chapter.updatedAt`（毫秒）都有值且缓存更旧才算过期；任一为 `null` 视为永不过期。过期时先展示旧内容，后台调用 loader 刷新，刷新失败继续用旧缓存兜底；内容变化才重排与更新缓存。只有无缓存且 loader 失败才显示加载失败。
+- **更新时间从哪来**：目录数据里能拿到章节更新时间就填进 `Chapter.updatedAt`（`:source` 模块已把 Legado 目录规则的 `updateTime`（数值时间戳）映射到 `SourceChapter.updatedAt`）；拿不到就留 `null`。
+- **缓存清理**：`chapterCache.clearBook(bookId)` 按书删除，`chapterCache.clearAll()` 清空。缓存不设容量上限，由宿主决定何时清理。
+- **可调参数**：预取与 LRU 的默认值在 `ReaderState` 的私有伴生对象里（`PREFETCH_MAX_CHAPTERS_PER_SIDE = 3`、`PREFETCH_MAX_CHARS = 30_000`、`MAX_CACHED_CHAPTERS = 16`）。
+- 批注（段评 / 句评）、书签、设置、目录、点击翻页都不用宿主实现，数据由 `ChapterContent` 携带。
+
+### 3. 在自己的 App 里用书源模块（`:source`）
+
+`:source` 不依赖 `:reader`，Android / Desktop JVM 通用，可以单独使用：
+
+```kotlin
+val sources = LegadoSourceParser.parse(jsonText)            // 解析 Legado 书源 JSON（数组 / 包裹对象 / 单个对象）
+val engine = SourceEngine()                                 // 默认 HttpURLConnection 抓取；可传自定义 HttpFetcher
+
+val results = engine.search(sources.first(), "斗罗大陆")     // List<SearchResult>：name/author/bookUrl/intro/coverUrl/kind...
+val chapters = engine.toc(source, results.first().bookUrl)  // List<SourceChapter>：title/url/updatedAt
+val text = engine.content(source, chapters.first().url)     // 纯文本，段落以 \n 分隔
+```
+
+- 三个方法都是 `suspend`；抓取内部已切 `Dispatchers.IO`，解析在调用线程执行，建议在 `Dispatchers.Default` 上调用（示例 app 即如此）。
+- 接入阅读器：把 `SourceChapter` 映射为 `Chapter(id = url, title = title, index = i, updatedAt = updatedAt)`，`chapterLoader` 里调用 `engine.content(source, chapterId)` 返回 `ChapterContent(content = text)`。完整示例见 `sample/shared/src/commonMain/.../SampleReaderApp.kt`。
+- 规则支持范围与不支持项见上文 [特性](#特性) / [当前版本暂未包含](#当前版本暂未包含)：纯 JS 规则字段返回空，`前缀@js:...` 保留前缀；`searchUrl` 为纯 JS 的书源搜索时直接跳过。
+
+### 4. 常见问题
+
+- **搜不到书 / 提示书源出错**：确认书源处于启用状态；公网书源大量依赖 JS，简版会跳过，换 JSON API 或普通 HTML 规则的书源（如酷我小说、自建测试源）试试。
+- **缓存一直不更新**：章节没有 `updatedAt` 时缓存永不过期；需要更新就清缓存（首页「清除章节缓存」或 `clearBook`）。
+- **离线能看什么**：已经读过 / 预取过且缓存未过期的章节可以直接打开；目录本身不缓存，重进在线书需要联网拉目录（进度、书签、设置不受影响）。
+- **Android 上加载在线书源**：示例 APK 允许明文 HTTP；正式 App 若只走 HTTPS 可去掉 `usesCleartextTraffic`。
+- **测试命令**：
+
+  ```powershell
+  ./gradlew :reader:jvmTest :source:jvmTest :sample:desktop:compileKotlin :sample:android:assembleDebug
+  ```
 
 ## 宿主接入
 
@@ -257,6 +350,7 @@ v1 不发布 Maven 构件，推荐将 `reader/` 目录以子模块或直接复�
 3. 宿主模块依赖 `implementation(project(":reader"))`，并确保 `minSdk >= 29`、Compose Multiplatform 版本与模块使用的 1.11.1 兼容。
 
 4. 若宿主自己编写 Compose 代码，宿主模块同样需要应用 Compose Compiler 插件（参考 `sample/android` 与 `sample/desktop`）。
+5. 需要书源能力时以同样方式加入 `source/` 模块（`include(":source")`，`implementation(project(":source"))`）；它不依赖 Compose，只额外需要 `kotlinx-serialization-json` 与 `ksoup`（版本已写在 `source/build.gradle.kts`）。
 
 > Android 目标使用 AGP 9 的 `com.android.kotlin.multiplatform.library` 插件（`kotlin { android { ... } }` 配置块）。如果你的宿主仍停留在 AGP 8 / Gradle 8，需要先升级构建工具链，或等待后续提供独立发布构件。
 
