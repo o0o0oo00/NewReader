@@ -10,15 +10,14 @@ import com.zcy.reader.state.JsonFileReaderStateStore
 import java.io.File
 
 fun main() = application {
-    val stateStore = remember {
-        JsonFileReaderStateStore(File(System.getProperty("user.home"), ".newreader-sample").absolutePath)
-    }
+    val dataDir = remember { File(System.getProperty("user.home"), ".newreader-sample").absolutePath }
+    val stateStore = remember { JsonFileReaderStateStore(dataDir) }
     val windowState = rememberWindowState(width = 760.dp, height = 620.dp)
     Window(
         onCloseRequest = ::exitApplication,
         title = "NewReader Sample",
         state = windowState,
     ) {
-        SampleReaderApp(stateStore = stateStore)
+        SampleReaderApp(stateStore = stateStore, dataDir = dataDir)
     }
 }

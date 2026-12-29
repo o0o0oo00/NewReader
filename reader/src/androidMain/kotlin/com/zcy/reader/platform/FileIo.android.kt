@@ -34,3 +34,7 @@ internal actual suspend fun writeTextFile(path: String, text: String) {
         }
     }
 }
+
+internal actual suspend fun deletePath(path: String) {
+    withContext(Dispatchers.IO) { File(path).deleteRecursively() }
+}

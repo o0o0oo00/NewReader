@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.zcy.reader.cache.CachedChapter
+import com.zcy.reader.cache.ChapterCache
+import com.zcy.reader.cache.isCachedChapterStale
 import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderThemeType
 import com.zcy.reader.engine.CHAPTER_TITLE_AREA_DP
@@ -26,7 +29,9 @@ import com.zcy.reader.model.TextChar
 import com.zcy.reader.model.TextLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 internal enum class ChapterLoadState { INIT, LOADING, DONE, ERROR }
@@ -67,6 +72,7 @@ internal class ReaderState(
     private val store: ReaderStateStore?,
     private val scope: CoroutineScope,
     initialConfig: ReaderConfig,
+    private val cache: ChapterCache? = null,
 ) {
     var config by mutableStateOf(initialConfig)
         private set
@@ -124,9 +130,15 @@ internal class ReaderState(
     private var restoredPage = 0
     private var lastSavedProgress: ReaderProgress? = null
     private var seekToken = 0L
-    private var loadToken = 0L
     private var prepareToken = 0L
-    private val holderLoadTokens = HashMap<Int, Long>()
+    /** 每次整体重排（改字号/行距/视口）自增，用于丢弃旧排版规格下的在途加载结果。 */
+    private var loadGeneration = 0
+    /** 进行中的章节加载，按章共享：预取中的章被切到时直接接上同一个任务，不重复请求。 */
+    private val inflight = HashMap<Int, Deferred<List<PageInfo>>>()
+    /** 内存中保留分页结果的章节（LRU，最近访问在尾部）；只淘汰分页，正文留在 holder.content 里。 */
+    private val pageLru = ArrayDeque<Int>()
+    /** 正在后台刷新的过期缓存章节，避免同一章重复刷新。 */
+    private val refreshing = HashSet<Int>()
     private var stateJob: Job? = null
     private var prefetchJob: Job? = null
 
@@ -180,11 +192,13 @@ internal class ReaderState(
         prefetchJob?.cancel()
         prefetchJob = null
         stateJob?.cancel()
+        cancelInflight()
         for (holder in holders) {
             holder.pages = emptyList()
             holder.loadState = ChapterLoadState.INIT
             holder.errorMessage = null
         }
+        pageLru.clear()
         pendingSeek = null
         seekRequest = null
 
@@ -218,20 +232,40 @@ internal class ReaderState(
         if (prepareToken == token) isPreparing = false
     }
 
+    private fun cancelInflight() {
+        loadGeneration++
+        inflight.values.forEach { it.cancel() }
+        inflight.clear()
+    }
+
+    /**
+     * 加载并排版一章。同一章同一时刻只有一个在途任务：任何调用方（当前章、预取）都共享它，
+     * 预取到一半被切到该章时直接接上等待，不会取消重来。
+     */
     private suspend fun loadChapterPages(chapterIndex: Int, spec: ReaderLayoutSpec): List<PageInfo> {
         val holder = holders[chapterIndex]
         if (holder.loadState == ChapterLoadState.DONE && holder.pages.isNotEmpty()) {
             return holder.pages
         }
-        val token = ++loadToken
-        holderLoadTokens[chapterIndex] = token
+        inflight[chapterIndex]?.let { return it.await() }
+        val gen = loadGeneration
+        val job = scope.async { loadChapterPagesInternal(chapterIndex, spec, gen) }
+        inflight[chapterIndex] = job
+        job.invokeOnCompletion { if (inflight[chapterIndex] === job) inflight.remove(chapterIndex) }
+        return job.await()
+    }
+
+    private suspend fun loadChapterPagesInternal(
+        chapterIndex: Int,
+        spec: ReaderLayoutSpec,
+        gen: Int,
+    ): List<PageInfo> {
+        val holder = holders[chapterIndex]
         holder.loadState = ChapterLoadState.LOADING
         holder.errorMessage = null
         try {
-            val content: ChapterContent = holder.content ?: loader.load(holder.chapter.id).also { loaded ->
-                if (holderLoadTokens[chapterIndex] != token) return emptyList()
-                holder.content = loaded
-            }
+            val content = fetchContent(chapterIndex)
+            if (gen != loadGeneration) return emptyList()
             val cfg = config
             val topPadding = with(spec.density) { cfg.topFixedPaddingDp.dp.roundToPx() }
             val bottomPadding = with(spec.density) { cfg.bottomAdPaddingDp.dp.roundToPx() }
@@ -249,7 +283,7 @@ internal class ReaderState(
                 paragraphComments = content.paragraphComments,
                 commentedSentenceIndices = content.commentedSentenceIndices,
             )
-            if (holderLoadTokens[chapterIndex] != token) return emptyList()
+            if (gen != loadGeneration) return emptyList()
             if (pages.isEmpty()) {
                 holder.pages = emptyList()
                 holder.loadState = ChapterLoadState.ERROR
@@ -258,19 +292,94 @@ internal class ReaderState(
             }
             holder.pages = pages
             holder.loadState = ChapterLoadState.DONE
+            touchPageLru(chapterIndex)
             return pages
         } catch (e: CancellationException) {
-            if (holderLoadTokens[chapterIndex] == token) {
-                holder.loadState = ChapterLoadState.INIT
-            }
+            if (gen == loadGeneration) holder.loadState = ChapterLoadState.INIT
             throw e
         } catch (e: Exception) {
-            if (holderLoadTokens[chapterIndex] == token) {
+            if (gen == loadGeneration) {
                 holder.pages = emptyList()
                 holder.loadState = ChapterLoadState.ERROR
                 holder.errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "加载失败"
             }
             return emptyList()
+        }
+    }
+
+    /**
+     * 取章节正文：内存里已有直接用；否则查本地缓存（命中即用，过期先展示旧内容再后台刷新）；
+     * 未命中才调用宿主 loader，成功后写入缓存。
+     */
+    private suspend fun fetchContent(chapterIndex: Int): ChapterContent {
+        val holder = holders[chapterIndex]
+        holder.content?.let { return it }
+        val chapter = holder.chapter
+        val cache = this.cache
+        val cached: CachedChapter? = if (cache != null) {
+            runCatching { cache.get(bookId, chapter.id) }.getOrNull()
+        } else {
+            null
+        }
+        if (cached != null) {
+            holder.content = cached.content
+            if (isCachedChapterStale(cached, chapter.updatedAt)) refreshStaleChapter(chapterIndex)
+            return cached.content
+        }
+        val loaded = loader.load(chapter.id)
+        holder.content = loaded
+        if (cache != null) runCatching { cache.put(bookId, chapter.id, loaded, chapter.updatedAt) }
+        return loaded
+    }
+
+    /** 缓存过期时先展示旧内容，后台重新拉取；内容有变化就刷新缓存并在读到时重排当前章。 */
+    private fun refreshStaleChapter(chapterIndex: Int) {
+        if (!refreshing.add(chapterIndex)) return
+        val chapter = chapters[chapterIndex]
+        scope.launch {
+            try {
+                val loaded = try {
+                    loader.load(chapter.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } ?: return@launch
+                runCatching { cache?.put(bookId, chapter.id, loaded, chapter.updatedAt) }
+                val holder = holders[chapterIndex]
+                if (loaded != holder.content) {
+                    holder.content = loaded
+                    if (holder.loadState == ChapterLoadState.DONE) {
+                        holder.pages = emptyList()
+                        holder.loadState = ChapterLoadState.INIT
+                        holder.errorMessage = null
+                        pageLru.remove(chapterIndex)
+                        if (chapterIndex == currentChapterIndex && restoreCompleted) {
+                            relayoutCurrent(anchorParagraph = anchorParagraph, restorePage = null)
+                        }
+                    }
+                }
+            } finally {
+                refreshing.remove(chapterIndex)
+            }
+        }
+    }
+
+    private fun touchPageLru(chapterIndex: Int) {
+        pageLru.remove(chapterIndex)
+        pageLru.addLast(chapterIndex)
+        var guard = pageLru.size
+        while (pageLru.size > MAX_CACHED_CHAPTERS && guard-- > 0) {
+            val victim = pageLru.removeFirst()
+            if (victim == currentChapterIndex) {
+                pageLru.addLast(victim)
+                continue
+            }
+            val holder = holders.getOrNull(victim) ?: continue
+            if (holder.loadState == ChapterLoadState.DONE) {
+                holder.pages = emptyList()
+                holder.loadState = ChapterLoadState.INIT
+            }
         }
     }
 
@@ -282,6 +391,7 @@ internal class ReaderState(
         val previousChapter = currentChapterIndex
         currentChapterIndex = chapterIndex
         currentPageIndex = pageIndex
+        if (holder != null && holder.pages.isNotEmpty()) touchPageLru(chapterIndex)
         currentPageCount = holder?.pages?.size ?: 0
         anchorParagraph = holder?.pages?.getOrNull(pageIndex)?.lines?.firstOrNull()?.paragraphIndex
         if (previousChapter != chapterIndex) {
@@ -409,11 +519,22 @@ internal class ReaderState(
     private fun prefetchNeighbors(chapterIndex: Int, spec: ReaderLayoutSpec) {
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
-            for (neighbor in intArrayOf(chapterIndex - 1, chapterIndex + 1)) {
-                if (neighbor !in chapters.indices) continue
-                val holder = holders[neighbor]
-                if (holder.loadState == ChapterLoadState.INIT || holder.loadState == ChapterLoadState.ERROR) {
-                    loadChapterPages(neighbor, spec)
+            var charsUsed = 0
+            // 先上后下：往上回翻最容易瞬间看到加载中，往下翻通常还有阅读时间。
+            // 双上限：每侧最多 PREFETCH_MAX_CHAPTERS_PER_SIDE 章、两侧累计正文不超过 PREFETCH_MAX_CHARS 字；
+            // 每侧至少预取 1 章（长章单独超过字数上限也预），但不超过每侧章数上限。
+            for (step in intArrayOf(-1, 1)) {
+                var count = 0
+                for (offset in 1..PREFETCH_MAX_CHAPTERS_PER_SIDE) {
+                    if (count > 0 && charsUsed >= PREFETCH_MAX_CHARS) break
+                    val idx = chapterIndex + step * offset
+                    if (idx !in chapters.indices) break
+                    val holder = holders[idx]
+                    if (holder.loadState != ChapterLoadState.DONE || holder.pages.isEmpty()) {
+                        if (loadChapterPages(idx, spec).isEmpty()) break
+                    }
+                    charsUsed += holder.content?.content?.length ?: 0
+                    count++
                 }
             }
         }
@@ -549,5 +670,14 @@ internal class ReaderState(
         if (progress == lastSavedProgress) return
         lastSavedProgress = progress
         scope.launch { runCatching { stateStore.saveProgress(bookId, progress) } }
+    }
+
+    private companion object {
+        /** 预取时单侧最多预取的章节数（与字数上限共同生效）。 */
+        const val PREFETCH_MAX_CHAPTERS_PER_SIDE = 3
+        /** 预取窗口累计正文长度上限（不含当前章），超过后另一侧只保留至少 1 章。 */
+        const val PREFETCH_MAX_CHARS = 30_000
+        /** 内存中保留分页结果的章节数上限（LRU，超出后淘汰最久未读的章节分页，正文保留）。 */
+        const val MAX_CACHED_CHAPTERS = 16
     }
 }

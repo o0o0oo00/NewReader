@@ -2,7 +2,7 @@
 
 面向中文小说的 Compose Multiplatform 阅读器模块：内置分页排版引擎与一套可直接嵌入的阅读界面，宿主只需要提供章节目录、章节加载器和持久化实现。
 
-当前版本优先保证 **Android + Desktop JVM** 双端可用，`reader/` 是单个 KMP 库模块，`sample/` 是双端最小示例。
+当前版本优先保证 **Android + Desktop JVM** 双端可用，`reader/` 是阅读器 KMP 库模块，`source/` 是简版 Legado 书源规则引擎，`sample/` 是双端最小示例（含本地示例书和在线书源阅读）。
 
 <p>
   <img src="docs/images/home.png" alt="示例书架首页" width="300" />
@@ -19,13 +19,23 @@
 - **点击翻页与动画**：开启“点击左右翻页”后，隐藏菜单时点屏幕左侧 32% 上一页、右侧 32% 下一页，中间切换菜单；章内翻页带动画，跨章自动切换，连续点击可打断上一次翻页动画。
 - **目录、书签与进度**：顶栏 / 底栏、目录跳转、章节进度滑块、页码与全书百分比进度条；右上角书签按钮一键添加 / 取消当前页书签，书签面板支持跳转与删除；阅读进度按 `bookId` 独立保存，设置与书签全局 / 按书籍持久化。
 - **批注能力（可选）**：段评气泡（显示总数、点击回调）、句评波浪线（点击回调）、长按选区回调；不提供数据时就是普通纯文本阅读器。
-- **按章懒加载与预取**：仅加载当前章及相邻章节，边界页和占位页均支持加载失败重试；切换字体 / 字号 / 行距时会缓存已加载章节内容，不重复调用宿主加载器。
+- **预取与章节缓存**：
+  - 预取：当前章优先加载并排版，成功后再预取周边。**先上后下**（往上回翻最容易看到加载中）；**章数 + 字数双上限**（每侧最多 3 章、两侧累计约 3 万字，每侧至少保底 1 章）；同一章只发一次请求，切到正在预取的章会复用进行中的加载。
+  - 内存：分页排版结果按 LRU 保留最近 16 章，淘汰分页但保留正文（回来时直接重排，不再请求）；切换字体 / 字号 / 行距时已加载的正文不重复请求。
+  - 本地缓存（可选）：传入 `ChapterCache` 后先查缓存，命中且未过期直接使用、不再调用 loader；缓存的章节带 `updatedAt`（来自书源更新时间，如 Legado 目录规则的 `updateTime`），与当前 `Chapter.updatedAt` 比较变旧才算过期，任一为 null 时**永不过期**；过期先展示旧内容再后台刷新，刷新失败仍用旧缓存兜底；只有无缓存且 loader 失败才报加载失败。内置 `JsonFileChapterCache(directory)`（每章一个 JSON 文件、原子写入、不设容量上限，提供 `clearBook` / `clearAll` 手动清理）。
 - **桌面交互**：方向键 / `PageUp` / `PageDown` / 空格翻页，横滑模式下鼠标滚轮翻页。
 - **可插拔持久化**：内置 `JsonFileReaderStateStore`（跨平台文件实现，写入使用临时文件 + 原子替换）和 `InMemoryReaderStateStore`，宿主可以实现 `ReaderStateStore` 接入数据库或云端。
+- **书源阅读简版（`source/` 模块）**：导入 Legado 书源 JSON（粘贴文本、书源列表链接或 `legado://import/bookSource?src=...` 链接）→ 多书源并发搜索 → 加入在线书架 → 按书源规则抓取目录与正文并交给 `ReaderScreen` 阅读，阅读进度按书独立保存。规则引擎参考了 [MoRead-Windows](https://github.com/RoutineMiku/MoRead-Windows)。
+  - 规则子集：CSS 选择器与 `@text/@href/@src/@html/@owntext/@textNodes`、旧版 `class.x@tag.a@text` 语法、`.N` 下标、`!N` / `!N:M` 跳过、`text.文字@attr`、`||` 备选、`&&` 合并、`##正则##替换` / `###`、JSONPath（`$.a.b[*].c`、`..desc`，`@json:` 前缀）与 JSON 字段直读、`{{$.字段}}` JSON 模板（如 `bookUrl: /api/book/{{$.book_id}}`）、单属性规则；`searchUrl` 支持 `{{key}}` / `{key}` / `%s` 与 `{{page}}` 占位，`,{...}` 选项支持 POST、body、headers、charset（单引号写法也兼容）。
+  - JSON 书源：`ruleBookInfo.init`（如 `$.data`）与 `ruleBookInfo.tocUrl`（可再套 `{{$.字段}}` 模板）会先取书籍详情再拉目录，`ruleToc` / `ruleContent` 用 JSONPath 逐项求值。
+  - JS 规则（`@js:`、`<js>`）不支持：纯 JS 字段返回空；`前缀@js:...` 保留 JS 之前的前缀（如 `{{$.category_name}}@js:...` 仍能取到分类）；`searchUrl` 是纯 JS 的书源搜索时直接跳过。
+  - 目录 / 正文规则缺失或匹配为空时，使用常见站点结构的兜底选择器；抓取层内置 gzip、常见字符集探测（UTF-8 / GBK）和 JSON 源 headers。
 
 ### 当前版本暂未包含
 
 以下能力在当前版本中尚未实现，后续按需补充：
+
+- 书源简版：JS 规则（`@js:`、`<js>`、`{{}}` 表达式）、XPath 规则、发现页、换源、目录 / 正文翻页合并（`nextTocUrl` / `nextContentUrl`）、登录与 WebView 验证、漫画。公网书源里相当一部分依赖 JS 规则，简版只能加载非 JS 规则的书源（示例实测：XIU2 书源合集里的「酷我小说」JSON API 全书可搜、可读、目录 712 章）。书源内 `charset` 字段暂不使用，编码按响应头 / 页面 meta 及搜索选项 `charset` 探测。
 
 - 自动滚动、繁体切换、自定义背景色（只保留真实生效的能力，不放置无效开关）。
 - 章内搜索、划词笔记面板（目前仅提供选择 / 批注点击事件回调；示例中通过 `ModalBottomSheet` 演示段评 / 句评弹层）。
@@ -36,17 +46,24 @@
 
 ```text
 NewReader/
-├── reader/                 # 唯一的 KMP 库模块（Android + Desktop JVM）
+├── reader/                 # 阅读器 KMP 库模块（Android + Desktop JVM）
 │   └── src/
 │       ├── commonMain/     # 排版引擎、状态、Compose UI（ReaderScreen 等）
 │       ├── commonTest/     # 排版引擎单测
 │       ├── androidMain/    # Android 平台实现（StaticLayout 测量、文件 IO）
 │       ├── jvmMain/        # Desktop 平台实现（Compose TextMeasurer、文件 IO）
 │       └── jvmTest/        # 持久化测试
+├── source/                 # 简版书源模块（Android + Desktop JVM）
+│   └── src/
+│       ├── commonMain/     # Legado 书源解析、规则引擎、SourceEngine、书源模型
+│       ├── jvmCommonMain/  # Android / JVM 共用：HttpURLConnection 抓取、URL 处理
+│       ├── commonTest/     # 规则引擎单测
+│       └── jvmTest/        # SourceEngine 端到端单测（本地 HttpServer）
 ├── sample/
-│   ├── shared/             # 双端共用的示例页面与公版样章
+│   ├── shared/             # 双端共用的示例应用（书架 / 搜索 / 书源管理 / 阅读）与公版样章
 │   ├── android/            # Android 壳工程
-│   └── desktop/            # Desktop JVM 壳工程
+│   ├── desktop/            # Desktop JVM 壳工程
+│   └── mock/               # 本地演示用假书站（server.py）与配套测试书源
 ├── docs/images/            # README 截图
 └── gradle/libs.versions.toml
 ```
@@ -59,8 +76,8 @@ NewReader/
 # 运行 Desktop 示例（状态保存在 ~/.newreader-sample）
 ./gradlew :sample:desktop:run
 
-# 运行阅读引擎与持久化单测
-./gradlew :reader:jvmTest
+# 运行阅读引擎、书源规则与持久化单测
+./gradlew :reader:jvmTest :source:jvmTest
 
 # 构建 Android 示例 APK（sample/android/build/outputs/apk/debug/android-debug.apk）
 ./gradlew :sample:android:assembleDebug
@@ -68,7 +85,23 @@ NewReader/
 
 > `gradle/wrapper/gradle-wrapper.properties` 默认使用腾讯云镜像下载 Gradle；海外网络可自行将 `distributionUrl` 改为 `https://services.gradle.org/distributions/gradle-9.6.1-bin.zip`（sha256 校验值不变）。CI 使用 `gradle/actions/setup-gradle` 安装官方 Gradle 9.6.1。
 
-示例应用包含一个书架首页（展示上次阅读进度）和一个阅读页：正文为 6 篇公版古文（《桃花源记》《岳阳楼记》《醉翁亭记》《陋室铭》《爱莲说》《滕王阁序》），内置了少量示例段评与句评数据，用来演示气泡、波浪线、事件回调和 `ModalBottomSheet` 批注弹层。
+示例应用包含书架首页、搜索页、书源管理页和阅读页：
+- 本地示例书：6 篇公版古文（《桃花源记》《岳阳楼记》《醉翁亭记》《陋室铭》《爱莲说》《滕王阁序》），内置少量示例段评与句评数据，用来演示气泡、波浪线、事件回调和 `ModalBottomSheet` 批注弹层。
+- 在线书源：首页点「书源」导入 Legado 书源——粘贴书源 JSON 文本、书源列表链接（如 `https://legado.aoaostar.com/sources/71e56d4f.json`，XIU2 合集共 22 个）或 `legado://import/bookSource?src=...` 链接都可以（也可用内置的 `sample/mock/sources.json`）；点「搜索」按书名 / 作者并发搜索所有启用书源，结果可加入书架或直接阅读（自动加入书架），点书架卡片可继续阅读。书源、书架分别保存在数据目录的 `sources.json` 与 `shelf.json`，阅读进度 / 设置 / 书签与本地书共用同一个 `ReaderStateStore`；已读章节写入数据目录的 `chapters/`（`JsonFileChapterCache`），再次打开直接读本地，首页「清除章节缓存」可清空，从书架移除在线书时同时删除该书的章节缓存。
+
+> 公网书源多数依赖 JS 规则（例如起点、番茄等），简版会跳过或只取非 JS 部分。实测可直接用 XIU2 合集里的「酷我小说」（`http://appi.kuwo.cn`，纯 JSON API）搜索并完整阅读整本书。
+
+离线体验在线书源（无需公网书源）：
+
+```powershell
+# 1. 启动本地假书站（监听 8765 端口）
+python sample/mock/server.py
+# 2. 另一个终端运行 Desktop 示例
+./gradlew :sample:desktop:run
+# 3. 应用内：书源 → 粘贴 sample/mock/sources.json 内容 → 导入书源 → 搜索任意关键词 → 阅读
+```
+
+> Android 模拟器访问宿主机请把 `sample/mock/sources.json` 中的 `127.0.0.1` 改为 `10.0.2.2`。示例 APK 已声明 `INTERNET` 权限并允许明文 HTTP（`usesCleartextTraffic`），正式接入请按需收紧。
 
 ## 宿主接入
 
@@ -83,6 +116,7 @@ fun HostReader(
     chapters: List<Chapter>,
     loader: ChapterContentLoader,
     stateStore: ReaderStateStore,
+    chapterCache: ChapterCache,
     onBack: () -> Unit,
 ) {
     ReaderScreen(
@@ -90,6 +124,7 @@ fun HostReader(
         chapters = chapters,
         chapterLoader = loader,
         stateStore = stateStore,
+        chapterCache = chapterCache, // 可选；内置实现：JsonFileChapterCache("$dataDir/chapters")
         onBack = onBack,
         onEvent = { event ->
             when (event) {
@@ -118,18 +153,20 @@ fun ReaderScreen(
     initialConfig: ReaderConfig = ReaderConfig(),
     onBack: (() -> Unit)? = null,
     onEvent: ((ReaderEvent) -> Unit)? = null,
+    chapterCache: ChapterCache? = null,
 )
 ```
 
 - `chapters` 与 `chapterLoader` 在同一个 `bookId` 的阅读会话内应保持稳定（不要随重组变化）；切换书籍时用不同的 `bookId` 重建。
 - `stateStore` 为 `null` 时设置和进度只保存在内存中，宿主退出即丢失。
+- `chapterCache` 为 `null` 时不落盘；传入 `JsonFileChapterCache(directory)` 后正文先读本地缓存，命中且未过期不再调用 `chapterLoader`。
 - `onBack` 非空时顶部栏显示返回按钮，点击时回调宿主；阅读器不处理系统返回键。
 - 界面会自行处理状态栏 / 导航栏安全区（`safeDrawingPadding`）与主题配色。
 
 ### 2. 章节与批注数据契约
 
 ```kotlin
-data class Chapter(val id: String, val title: String, val index: Int = 0)
+data class Chapter(val id: String, val title: String, val index: Int = 0, val updatedAt: Long? = null)
 
 data class ParagraphComment(
     val paragraphIndex: Int = 0,
@@ -175,6 +212,7 @@ interface ReaderStateStore {
 - 实现 `ReaderStateStore` 即可接入 DataStore、SQLite、Room 或云端同步。
 - `ReaderConfig` 字段：`theme`、`brightness`、`textConfig`（`fontSizeIndex`、`paddingIndex`、`fontFamily`、`lineSpacingLevel`）、`readingMode`、`longPressAction`、`tapToTurnPages`、`showProgress`、`topFixedPaddingDp`、`bottomAdPaddingDp`。
 - `ReaderBookmark` 字段：`chapterIndex`、`chapterTitle`、`paragraphIndex`、`excerpt`；跳转书签时会定位到包含该段落的页面。
+- 章节缓存与状态存储分离：`ChapterCache` 只管正文（`get` / `put` / `clearBook` / `clearAll`），`JsonFileChapterCache(directory)` 每章一个 JSON 文件按 `bookId`、`chapterId` 哈希分目录存放；`Chapter.updatedAt`（毫秒，可空）用于过期判断，缺失时永不过期。
 
 ### 4. 交互一览
 
@@ -225,7 +263,7 @@ v1 不发布 Maven 构件，推荐将 `reader/` 目录以子模块或直接复�
 ## 开发与贡献
 
 ```powershell
-./gradlew :reader:jvmTest :sample:desktop:compileKotlin :sample:android:assembleDebug
+./gradlew :reader:jvmTest :source:jvmTest :sample:desktop:compileKotlin :sample:android:assembleDebug
 ```
 
 - 代码风格：Kotlin 官方风格（`kotlin.code.style=official`），公共依赖尽量放在 `commonMain`，平台差异通过 `internal expect` / `actual` 隔离。
@@ -238,6 +276,7 @@ v1 不发布 Maven 构件，推荐将 `reader/` 目录以子模块或直接复�
 - [ ] Maven 发布（`com.zcy.reader` 坐标），降低宿主接入成本。
 - [ ] 章内搜索、划词笔记与批注面板 UI。
 - [ ] 自动滚动、繁体切换、自定义背景色等可选阅读增强。
+- [ ] 书源模块：JS 规则支持（或接入 QuickJS）、发现页、换源、目录 / 正文翻页合并、书源导出与在线书源订阅。
 - [ ] 内置字体资源（目前字体切换使用系统字体族，中文在部分桌面系统上可能回退到同一字体）。
 
 ## 许可证

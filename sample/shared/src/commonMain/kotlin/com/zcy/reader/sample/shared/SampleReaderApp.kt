@@ -10,14 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,24 +30,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zcy.reader.cache.ChapterCache
+import com.zcy.reader.cache.JsonFileChapterCache
 import com.zcy.reader.event.ReaderEvent
+import com.zcy.reader.model.Chapter
+import com.zcy.reader.model.ChapterContent
+import com.zcy.reader.model.ChapterContentLoader
+import com.zcy.reader.source.BookSource
+import com.zcy.reader.source.HttpRequest
+import com.zcy.reader.source.SourceEngine
+import com.zcy.reader.source.defaultHttpFetcher
 import com.zcy.reader.state.ReaderProgress
 import com.zcy.reader.state.ReaderStateStore
 import com.zcy.reader.ui.ReaderScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val SampleColors = lightColorScheme(
+internal val SampleColors = lightColorScheme(
     primary = Color(0xFF2F6B5E),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFD2EAE4),
@@ -68,34 +78,93 @@ private data class CommentSheetData(
     val comments: List<SampleComment>,
 )
 
+/** 粘贴内容若是书源列表网址或 Legado 导入链接，返回要下载的 JSON 地址。 */
+private fun sourceLink(text: String): String? {
+    val t = text.trim()
+    if (t.startsWith("legado://import/booksource", ignoreCase = true)) {
+        val src = Regex("[?&]src=([^&\\s]+)").find(t)?.groupValues?.get(1) ?: return null
+        return percentDecode(src)
+    }
+    val first = t.lineSequence().firstOrNull()?.trim().orEmpty()
+    return if (first.startsWith("http://", true) || first.startsWith("https://", true)) first else null
+}
+
+private fun percentDecode(s: String): String {
+    val out = StringBuilder()
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        if (c == '%' && i + 2 < s.length) {
+            val code = s.substring(i + 1, i + 3).toIntOrNull(16)
+            if (code != null) {
+                out.append(code.toChar())
+                i += 3
+                continue
+            }
+        }
+        out.append(c)
+        i++
+    }
+    return out.toString()
+}
+
+private sealed interface Route {
+    data object Home : Route
+    data object Search : Route
+    data object Sources : Route
+    data object LocalReader : Route
+    data class OnlineReader(
+        val book: ShelfBook,
+        val chapters: List<Chapter>,
+        val loader: ChapterContentLoader,
+    ) : Route
+}
+
+private fun localComment(chapterId: String, event: ReaderEvent): CommentSheetData? = when (event) {
+    is ReaderEvent.ParagraphCommentClick -> {
+        val comment = event.comment
+        CommentSheetData(
+            title = "段评 · 第 ${comment.paragraphIndex + 1} 段",
+            subtitle = buildString {
+                append("共 ${comment.totalCount} 条")
+                if (comment.myCount > 0) append(" · 我发过 ${comment.myCount} 条")
+                if (comment.authorCommented) append(" · 作者参与")
+            },
+            comments = SampleBook.paragraphThread(chapterId, comment.paragraphIndex),
+        )
+    }
+    is ReaderEvent.SentenceCommentClick -> CommentSheetData(
+        title = "句评",
+        subtitle = SampleBook.sentenceText(chapterId, event.sentenceIndex).ifBlank { "第 ${event.sentenceIndex + 1} 句" },
+        comments = SampleBook.sentenceThread(chapterId, event.sentenceIndex),
+    )
+    else -> null
+}
+
 /**
- * 双端 sample 共用的示例应用：书架首页（宿主壳）→ 嵌入 ReaderScreen，
- * 演示宿主只需提供章节目录、章节加载器和持久化实现，以及批注列表弹层。
+ * 双端 sample 共用的示例应用：书架首页 → 本地示例书 / 在线书源（搜索、书源管理、在线阅读），
+ * 阅读界面统一嵌入 :reader 的 ReaderScreen；书源解析与抓取由 :source 模块提供。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SampleReaderApp(stateStore: ReaderStateStore) {
-    var opened by remember { mutableStateOf(false) }
+fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
+    val repo = remember(dataDir) { SampleRepository(dataDir) }
+    val chapterCache: ChapterCache = remember(dataDir) { JsonFileChapterCache("$dataDir/chapters") }
+    val engine = remember { SourceEngine() }
+    val scope = rememberCoroutineScope()
+
+    var route by remember { mutableStateOf<Route>(Route.Home) }
     var progress by remember { mutableStateOf<ReaderProgress?>(null) }
-    LaunchedEffect(opened) {
-        if (!opened) progress = runCatching { stateStore.loadProgress(SampleBook.id) }.getOrNull()
-    }
-
-    if (!opened) {
-        SampleHome(progress = progress, onOpen = { opened = true })
-        return
-    }
-
-    val chapters = remember { SampleBook.chapters }
-    val loader = remember { SampleBook.loader }
+    var sources by remember { mutableStateOf<List<BookSource>>(emptyList()) }
+    var shelf by remember { mutableStateOf<List<ShelfBook>>(emptyList()) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var currentChapterIndex by remember { mutableIntStateOf(0) }
-    var commentSheet by remember { mutableStateOf<CommentSheetData?>(null) }
+    var opening by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        runCatching { stateStore.loadProgress(SampleBook.id) }.getOrNull()?.let {
-            currentChapterIndex = it.chapterIndex.coerceIn(0, chapters.lastIndex)
-        }
+        sources = repo.loadSources()
+        shelf = repo.loadShelf()
+    }
+    LaunchedEffect(route) {
+        if (route == Route.Home) progress = runCatching { stateStore.loadProgress(SampleBook.id) }.getOrNull()
     }
     LaunchedEffect(notice) {
         if (notice != null) {
@@ -104,47 +173,156 @@ fun SampleReaderApp(stateStore: ReaderStateStore) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        ReaderScreen(
-            bookId = SampleBook.id,
-            chapters = chapters,
-            chapterLoader = loader,
-            stateStore = stateStore,
-            onBack = { opened = false },
-            onEvent = { event ->
-                val chapterId = chapters.getOrNull(currentChapterIndex)?.id ?: chapters.first().id
-                when (event) {
-                    is ReaderEvent.ParagraphCommentClick -> {
-                        val comment = event.comment
-                        commentSheet = CommentSheetData(
-                            title = "段评 · 第 ${comment.paragraphIndex + 1} 段",
-                            subtitle = buildString {
-                                append("共 ${comment.totalCount} 条")
-                                if (comment.myCount > 0) append(" · 我发过 ${comment.myCount} 条")
-                                if (comment.authorCommented) append(" · 作者参与")
-                            },
-                            comments = SampleBook.paragraphThread(chapterId, comment.paragraphIndex),
-                        )
-                    }
-                    is ReaderEvent.SentenceCommentClick -> {
-                        val sentence = SampleBook.sentenceText(chapterId, event.sentenceIndex)
-                        commentSheet = CommentSheetData(
-                            title = "句评",
-                            subtitle = sentence.ifBlank { "第 ${event.sentenceIndex + 1} 句" },
-                            comments = SampleBook.sentenceThread(chapterId, event.sentenceIndex),
-                        )
-                    }
-                    is ReaderEvent.SelectionChanged ->
-                        event.info?.takeIf { it.paragraphIndex >= 0 }?.let { notice = "已选中第 ${it.paragraphIndex + 1} 段" }
-                    is ReaderEvent.ChapterChanged -> {
-                        currentChapterIndex = event.index
-                        notice = "第 ${event.index + 1} 章 · ${event.chapter.title}"
-                    }
-                    ReaderEvent.EmptyAreaTap -> {}
+    fun updateSources(list: List<BookSource>) {
+        sources = list
+        scope.launch { repo.saveSources(list) }
+    }
+
+    fun updateShelf(list: List<ShelfBook>) {
+        shelf = list
+        scope.launch { repo.saveShelf(list) }
+    }
+
+    fun toggleShelf(book: ShelfBook) {
+        updateShelf(if (shelf.any { it.key == book.key }) shelf.filterNot { it.key == book.key } else shelf + book)
+    }
+
+    fun openBook(book: ShelfBook) {
+        if (opening) return
+        val source = sources.firstOrNull { it.url == book.sourceUrl }
+        if (source == null) {
+            notice = "找不到对应书源，请先导入"
+            return
+        }
+        scope.launch {
+            opening = true
+            val result = runCatching { withContext(Dispatchers.Default) { engine.toc(source, book.bookUrl) } }
+            opening = false
+            result.onSuccess { list ->
+                if (list.isEmpty()) {
+                    notice = "目录为空，书源规则可能不匹配"
+                    return@onSuccess
                 }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+                val chapters = list.mapIndexed { i, c -> Chapter(id = c.url, title = c.title, index = i, updatedAt = c.updatedAt) }
+                val loader = ChapterContentLoader { chapterId ->
+                    withContext(Dispatchers.Default) { ChapterContent(content = engine.content(source, chapterId)) }
+                }
+                route = Route.OnlineReader(book, chapters, loader)
+            }.onFailure { e ->
+                notice = "目录加载失败：${e.message ?: e::class.simpleName ?: "网络错误"}"
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (val r = route) {
+            Route.Home -> SampleHomeScreen(
+                progress = progress,
+                sources = sources,
+                shelf = shelf,
+                onOpenLocal = { route = Route.LocalReader },
+                onOpenSearch = { route = Route.Search },
+                onOpenSources = { route = Route.Sources },
+                onOpenBook = ::openBook,
+                onRemoveBook = { b ->
+                    updateShelf(shelf.filterNot { it.key == b.key })
+                    scope.launch { chapterCache.clearBook(onlineBookId(b)) }
+                },
+                onClearCache = {
+                    scope.launch {
+                        chapterCache.clearAll()
+                        notice = "已清除章节缓存"
+                    }
+                },
+            )
+
+            Route.Search -> SampleSearchScreen(
+                sources = sources,
+                shelf = shelf,
+                onBack = { route = Route.Home },
+                onOpen = { result ->
+                    val book = result.toShelfBook()
+                    if (shelf.none { it.key == book.key }) updateShelf(shelf + book)
+                    openBook(book)
+                },
+                onToggleShelf = ::toggleShelf,
+            )
+
+            Route.Sources -> SampleSourcesScreen(
+                sources = sources,
+                onBack = { route = Route.Home },
+                onImport = { raw ->
+                    val link = sourceLink(raw)
+                    val fetched: Result<String>? = if (link == null) null else runCatching {
+                        withContext(Dispatchers.Default) { defaultHttpFetcher().fetch(HttpRequest(link)).body }
+                    }
+                    if (fetched != null && fetched.isFailure) {
+                        val e = fetched.exceptionOrNull()
+                        "下载书源失败：${e?.message ?: e?.let { it::class.simpleName } ?: "网络错误"}"
+                    } else {
+                        val (merged, count) = repo.importSources(sources, fetched?.getOrNull() ?: raw)
+                        if (count == 0) {
+                            "无法解析：需要 Legado 书源 JSON（含 bookSourceName / bookSourceUrl）"
+                        } else {
+                            updateSources(merged)
+                            "已导入 $count 个书源，当前共 ${merged.size} 个"
+                        }
+                    }
+                },
+                onToggle = { src, enabled ->
+                    updateSources(sources.map { if (it.url == src.url) it.copy(enabled = enabled) else it })
+                },
+                onDelete = { src -> updateSources(sources.filterNot { it.url == src.url }) },
+            )
+
+            Route.LocalReader -> ReaderSession(
+                bookId = SampleBook.id,
+                chapters = SampleBook.chapters,
+                loader = SampleBook.loader,
+                stateStore = stateStore,
+                chapterCache = chapterCache,
+                onBack = { route = Route.Home },
+                onNotice = { notice = it },
+                resolveComment = ::localComment,
+            )
+
+            is Route.OnlineReader -> ReaderSession(
+                bookId = onlineBookId(r.book),
+                chapters = r.chapters,
+                loader = r.loader,
+                stateStore = stateStore,
+                chapterCache = chapterCache,
+                onBack = { route = Route.Home },
+                onNotice = { notice = it },
+                resolveComment = null,
+            )
+        }
+
+        if (opening) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color(0x55000000)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xF2FFFFFF),
+                    shadowElevation = 4.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = SampleColors.primary,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("正在加载目录…", fontSize = 14.sp, color = SampleColors.onSurface)
+                    }
+                }
+            }
+        }
 
         notice?.let { text ->
             Surface(
@@ -166,6 +344,56 @@ fun SampleReaderApp(stateStore: ReaderStateStore) {
                 )
             }
         }
+    }
+}
+
+private fun onlineBookId(book: ShelfBook): String = "online:${book.sourceUrl}|${book.bookUrl}"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReaderSession(
+    bookId: String,
+    chapters: List<Chapter>,
+    loader: ChapterContentLoader,
+    stateStore: ReaderStateStore,
+    chapterCache: ChapterCache,
+    onBack: () -> Unit,
+    onNotice: (String) -> Unit,
+    resolveComment: ((chapterId: String, event: ReaderEvent) -> CommentSheetData?)?,
+) {
+    var currentChapterIndex by remember(bookId) { mutableIntStateOf(0) }
+    var commentSheet by remember(bookId) { mutableStateOf<CommentSheetData?>(null) }
+
+    LaunchedEffect(bookId) {
+        runCatching { stateStore.loadProgress(bookId) }.getOrNull()?.let {
+            currentChapterIndex = it.chapterIndex.coerceIn(0, chapters.lastIndex.coerceAtLeast(0))
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ReaderScreen(
+            bookId = bookId,
+            chapters = chapters,
+            chapterLoader = loader,
+            stateStore = stateStore,
+            chapterCache = chapterCache,
+            onBack = onBack,
+            onEvent = { event ->
+                val chapterId = chapters.getOrNull(currentChapterIndex)?.id ?: chapters.firstOrNull()?.id.orEmpty()
+                when (event) {
+                    is ReaderEvent.ParagraphCommentClick, is ReaderEvent.SentenceCommentClick ->
+                        resolveComment?.invoke(chapterId, event)?.let { commentSheet = it }
+                    is ReaderEvent.SelectionChanged ->
+                        event.info?.takeIf { it.paragraphIndex >= 0 }?.let { onNotice("已选中第 ${it.paragraphIndex + 1} 段") }
+                    is ReaderEvent.ChapterChanged -> {
+                        currentChapterIndex = event.index
+                        onNotice("第 ${event.index + 1} 章 · ${event.chapter.title}")
+                    }
+                    ReaderEvent.EmptyAreaTap -> {}
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 
     commentSheet?.let { data ->
@@ -251,117 +479,6 @@ private fun CommentSheetContent(data: CommentSheetData) {
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        }
-    }
-}
-
-@Composable
-private fun SampleHome(progress: ReaderProgress?, onOpen: () -> Unit) {
-    MaterialTheme(colorScheme = SampleColors) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .safeDrawingPadding()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp),
-            ) {
-                Spacer(Modifier.height(36.dp))
-                Text(
-                    text = "NewReader",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "示例书架 · 演示宿主壳如何嵌入 :reader 模块",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(28.dp))
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 2.dp,
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .width(84.dp)
-                                    .height(116.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFF2F6B5E), Color(0xFF1B4038))
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "古\n文\n观\n止",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    lineHeight = 22.sp,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                            Spacer(Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "古文观止 · 选读",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "6 篇公版古文 · 含段评与句评示例",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                val progressText = progress?.let { p ->
-                                    val title = SampleBook.chapters.getOrNull(p.chapterIndex)?.title
-                                        ?.substringBefore(" · ").orEmpty()
-                                    "上次读到：${title.ifBlank { "第 ${p.chapterIndex + 1} 章" }} · 第 ${p.pageIndex + 1} 页"
-                                } ?: "尚未开始阅读"
-                                Text(
-                                    text = progressText,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        Button(
-                            onClick = onOpen,
-                            modifier = Modifier.fillMaxWidth().height(46.dp),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text(
-                                text = if (progress == null) "开始阅读" else "继续阅读",
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    text = "阅读器由 Compose Multiplatform 驱动；设置、进度与书签会自动保存在本地。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(24.dp))
-            }
         }
     }
 }

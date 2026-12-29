@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zcy.reader.cache.ChapterCache
 import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReadingMode
 import com.zcy.reader.engine.rememberReaderTextMeasurer
@@ -70,7 +71,9 @@ import kotlin.math.roundToInt
  * 嵌入式阅读器入口。
  *
  * 宿主只需提供稳定的章节目录 [chapters]、按章懒加载的 [chapterLoader]，
- * 以及可选的持久化实现 [stateStore]。界面、手势、设置、目录、进度保存均由阅读器负责，
+ * 以及可选的持久化实现 [stateStore] 与正文本地缓存 [chapterCache]（如 JsonFileChapterCache）。
+ * 提供 [chapterCache] 时优先读缓存、命中即不再调用 [chapterLoader]；缓存缺失或过期刷新时才请求。
+ * 界面、手势、设置、目录、进度保存均由阅读器负责，
  * 宿主负责自己的窗口/Activity/导航与返回键处理。
  *
  * [chapters] 与 [chapterLoader] 在同一个 [bookId] 的阅读会话内应保持稳定（不会随重组变化）。
@@ -85,6 +88,7 @@ fun ReaderScreen(
     initialConfig: ReaderConfig = ReaderConfig(),
     onBack: (() -> Unit)? = null,
     onEvent: ((ReaderEvent) -> Unit)? = null,
+    chapterCache: ChapterCache? = null,
 ) {
     val scope = rememberCoroutineScope()
     val state = remember(bookId) {
@@ -95,6 +99,7 @@ fun ReaderScreen(
             store = stateStore,
             scope = scope,
             initialConfig = initialConfig,
+            cache = chapterCache,
         )
     }
     SideEffect { state.onEvent = onEvent }

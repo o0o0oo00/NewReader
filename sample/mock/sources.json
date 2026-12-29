@@ -1,0 +1,25 @@
+[
+  {
+    "bookSourceName": "本地测试源",
+    "bookSourceUrl": "http://127.0.0.1:8765",
+    "bookSourceGroup": "测试",
+    "enabled": true,
+    "searchUrl": "/search?key={{key}}",
+    "ruleSearch": {
+      "bookList": ".result-item",
+      "name": "h3 a@text",
+      "author": ".author@text",
+      "bookUrl": "h3 a@href",
+      "intro": ".intro@text",
+      "kind": ".kind@text"
+    },
+    "ruleToc": {
+      "chapterList": "#list dd",
+      "chapterName": "a@text",
+      "chapterUrl": "a@href"
+    },
+    "ruleContent": {
+      "content": "#content@html"
+    }
+  }
+]

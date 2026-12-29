@@ -12,9 +12,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val stateStore = JsonFileReaderStateStore(File(filesDir, "newreader-sample").absolutePath)
+        val dataDir = File(filesDir, "newreader-sample").absolutePath
+        val stateStore = JsonFileReaderStateStore(dataDir)
         setContent {
-            SampleReaderApp(stateStore = stateStore)
+            SampleReaderApp(stateStore = stateStore, dataDir = dataDir)
         }
     }
 }

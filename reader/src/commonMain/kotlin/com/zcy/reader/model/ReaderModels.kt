@@ -7,9 +7,12 @@ data class Chapter(
     val id: String,
     val title: String,
     val index: Int = 0,
+    /** 书源提供的章节更新时间（毫秒）；为 null 表示未知，对应缓存永不过期。 */
+    val updatedAt: Long? = null,
 )
 
 /** 段评气泡数据。 */
+@Serializable
 data class ParagraphComment(
     val paragraphIndex: Int = 0,
     val myCount: Int = 0,
@@ -24,6 +27,7 @@ data class ParagraphComment(
  * @param paragraphComments 段评数据，按 [ParagraphComment.paragraphIndex] 对应正文段落序号
  * @param commentedSentenceIndices 需要绘制句评波浪线的句子序号集合
  */
+@Serializable
 data class ChapterContent(
     val content: String,
     val paragraphComments: List<ParagraphComment> = emptyList(),

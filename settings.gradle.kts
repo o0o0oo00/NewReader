@@ -33,6 +33,7 @@ plugins {
 rootProject.name = "NewReader"
 
 include(":reader")
+include(":source")
 include(":sample:shared")
 include(":sample:android")
 include(":sample:desktop")
