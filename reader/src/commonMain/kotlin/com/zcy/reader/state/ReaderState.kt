@@ -341,6 +341,7 @@ internal class ReaderState(
             currentPageIndex = 0
             currentPageCount = 0
             anchorParagraph = null
+            if (selectedInfo != null) updateSelectedInfo(null)
             chapters.getOrNull(ci)?.let { onEvent?.invoke(ReaderEvent.ChapterChanged(ci, it)) }
         }
         val holder = holders[ci]
@@ -476,6 +477,7 @@ internal class ReaderState(
     }
 
     fun handleEmptyAreaTap() {
+        if (selectedInfo != null) updateSelectedInfo(null)
         toggleBars()
         onEvent?.invoke(ReaderEvent.EmptyAreaTap)
     }
