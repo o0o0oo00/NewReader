@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,20 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-internal val SampleColors = lightColorScheme(
-    primary = Color(0xFF2F6B5E),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD2EAE4),
-    onPrimaryContainer = Color(0xFF0D2B24),
-    background = Color(0xFFF5F7F6),
-    onBackground = Color(0xFF1F2328),
-    surface = Color.White,
-    onSurface = Color(0xFF2B2F33),
-    surfaceVariant = Color(0xFFE5E9EB),
-    onSurfaceVariant = Color(0xFF58616A),
-    outlineVariant = Color(0xFFD3DADF),
-)
 
 private data class CommentSheetData(
     val title: String,
@@ -300,16 +285,16 @@ fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
 
         if (opening) {
             Box(
-                modifier = Modifier.fillMaxSize().background(Color(0x55000000)),
+                modifier = Modifier.fillMaxSize().background(Color(0x66201A14)),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xF2FFFFFF),
-                    shadowElevation = 4.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    color = SampleColors.surface,
+                    shadowElevation = 8.dp,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CircularProgressIndicator(
@@ -317,8 +302,13 @@ fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
                             strokeWidth = 2.dp,
                             color = SampleColors.primary,
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text("正在加载目录…", fontSize = 14.sp, color = SampleColors.onSurface)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "正在加载目录…",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = SampleColors.onSurface,
+                        )
                     }
                 }
             }
@@ -328,11 +318,11 @@ fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 58.dp, start = 16.dp, end = 16.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xE61F2933),
-                contentColor = Color.White,
-                shadowElevation = 4.dp,
+                    .padding(top = 56.dp, start = 20.dp, end = 20.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xF226201A),
+                contentColor = Color(0xFFFBF3E4),
+                shadowElevation = 6.dp,
             ) {
                 Text(
                     text = text,
@@ -340,7 +330,7 @@ fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
         }
@@ -397,7 +387,7 @@ private fun ReaderSession(
     }
 
     commentSheet?.let { data ->
-        MaterialTheme(colorScheme = SampleColors) {
+        SampleTheme {
             ModalBottomSheet(
                 onDismissRequest = { commentSheet = null },
                 containerColor = MaterialTheme.colorScheme.surface,
