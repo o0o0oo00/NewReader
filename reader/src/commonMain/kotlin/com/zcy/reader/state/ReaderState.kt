@@ -31,6 +31,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
@@ -545,7 +547,8 @@ internal class ReaderState(
         if (old == newConfig) return
         config = newConfig
         store?.let { stateStore ->
-            scope.launch { runCatching { stateStore.saveSettings(newConfig) } }
+            // NonCancellable：离开阅读页时作用域会被取消，未完成的写入仍需落盘
+            scope.launch { withContext(NonCancellable) { runCatching { stateStore.saveSettings(newConfig) } } }
         }
         val layoutChanged = old.textConfig != newConfig.textConfig ||
             old.topFixedPaddingDp != newConfig.topFixedPaddingDp ||
@@ -591,6 +594,24 @@ internal class ReaderState(
     fun toggleBars() {
         showBars = !showBars
     }
+
+    /** 系统返回：先关闭打开的面板，再收起菜单栏；返回 true 表示已消费。 */
+    fun closeOverlays(): Boolean {
+        if (showSettings || showToc || showBookmarks) {
+            showSettings = false
+            showToc = false
+            showBookmarks = false
+            return true
+        }
+        if (showBars) {
+            showBars = false
+            return true
+        }
+        return false
+    }
+
+    val hasOverlays: Boolean
+        get() = showSettings || showToc || showBookmarks || showBars
 
     fun toggleNightMode() {
         val theme = if (config.theme == ReaderThemeType.DARK) ReaderThemeType.LIGHT else ReaderThemeType.DARK
@@ -651,7 +672,7 @@ internal class ReaderState(
     private fun persistBookmarks(updated: List<ReaderBookmark>) {
         bookmarks = updated
         store?.let { stateStore ->
-            scope.launch { runCatching { stateStore.saveBookmarks(bookId, updated) } }
+            scope.launch { withContext(NonCancellable) { runCatching { stateStore.saveBookmarks(bookId, updated) } } }
         }
     }
 
@@ -669,7 +690,7 @@ internal class ReaderState(
         val progress = ReaderProgress(currentChapterIndex, currentPageIndex)
         if (progress == lastSavedProgress) return
         lastSavedProgress = progress
-        scope.launch { runCatching { stateStore.saveProgress(bookId, progress) } }
+        scope.launch { withContext(NonCancellable) { runCatching { stateStore.saveProgress(bookId, progress) } } }
     }
 
     private companion object {

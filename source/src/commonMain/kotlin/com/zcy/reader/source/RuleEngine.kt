@@ -422,8 +422,7 @@ internal fun htmlToParagraphs(html: String, baseUrl: String = ""): List<String> 
             else -> node.childNodes().forEach(::walk)
         }
     }
-    val body = doc.body()
-    if (body != null) body.childNodes().forEach(::walk) else walk(doc)
+    doc.body().childNodes().forEach(::walk)
     return sb.toString()
         .replace('\u00a0', ' ')
         .replace("\r", "")

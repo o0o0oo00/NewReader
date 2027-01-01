@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -73,6 +74,7 @@ internal fun SampleHomeScreen(
     progress: ReaderProgress?,
     sources: List<BookSource>,
     shelf: List<ShelfBook>,
+    shelfProgress: Map<String, ReaderProgress>,
     onOpenLocal: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSources: () -> Unit,
@@ -270,6 +272,7 @@ internal fun SampleHomeScreen(
                         ShelfCard(
                             book = book,
                             sourceName = sources.firstOrNull { it.url == book.sourceUrl }?.name ?: "书源已删除",
+                            progress = shelfProgress[book.key],
                             onOpen = { onOpenBook(book) },
                             onRemove = { onRemoveBook(book) },
                         )
@@ -306,6 +309,7 @@ internal fun SampleHomeScreen(
 private fun ShelfCard(
     book: ShelfBook,
     sourceName: String,
+    progress: ReaderProgress?,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -348,7 +352,21 @@ private fun ShelfCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(6.dp))
-                SampleTag("在线", colors.secondaryContainer, colors.onSecondaryContainer)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SampleTag("在线", colors.secondaryContainer, colors.onSecondaryContainer)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (progress != null) {
+                            "上次读到 第 ${progress.chapterIndex + 1} 章 · 第 ${progress.pageIndex + 1} 页"
+                        } else {
+                            "尚未阅读"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (progress != null) colors.primary else colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             TextButton(onClick = onRemove) {
                 Text(
@@ -365,6 +383,10 @@ private fun ShelfCard(
 internal fun SampleSearchScreen(
     sources: List<BookSource>,
     shelf: List<ShelfBook>,
+    history: List<String>,
+    onRememberQuery: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onOpenSources: () -> Unit,
     onBack: () -> Unit,
     onOpen: (SearchResult) -> Unit,
     onToggleShelf: (ShelfBook) -> Unit,
@@ -385,6 +407,7 @@ internal fun SampleSearchScreen(
             message = "没有启用的书源，请先到「书源」导入并启用"
             return
         }
+        onRememberQuery(q)
         scope.launch {
             searching = true
             searched = true
@@ -487,43 +510,67 @@ internal fun SampleSearchScreen(
                     }
 
                     !searched -> {
-                        Text(
-                            text = "试试搜索",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("斗罗大陆", "诡秘之主", "雪中悍刀行").forEach { word ->
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = colors.surface,
-                                    border = BorderStroke(1.dp, colors.outlineVariant),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            query = word
-                                            runSearch(word)
-                                        },
-                                ) {
-                                    Text(
-                                        text = word,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.onSurface,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    )
-                                }
-                            }
+                        message?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.error,
+                            )
+                            Spacer(Modifier.height(12.dp))
                         }
                         if (sources.isEmpty()) {
-                            Spacer(Modifier.height(18.dp))
                             SampleEmptyCard(
                                 glyph = "源",
                                 title = "还没有书源",
-                                description = "先到「书源」导入 Legado 书源，再回来搜索想看的书。",
-                                actionLabel = "知道了",
-                                onAction = { onBack() },
+                                description = "先导入 Legado 书源，再回来搜索想看的书。",
+                                actionLabel = "去导入书源",
+                                onAction = onOpenSources,
                             )
+                        } else {
+                            if (history.isNotEmpty()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "最近搜索",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = onClearHistory,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    ) {
+                                        Text(
+                                            text = "清空",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(history, key = { it }) { word ->
+                                        SearchSuggestionChip(word) {
+                                            query = word
+                                            runSearch(word)
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(16.dp))
+                            }
+                            Text(
+                                text = "试试搜索",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("斗罗大陆", "诡秘之主", "雪中悍刀行").forEach { word ->
+                                    SearchSuggestionChip(word) {
+                                        query = word
+                                        runSearch(word)
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -562,6 +609,26 @@ internal fun SampleSearchScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchSuggestionChip(text: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurface,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }
 

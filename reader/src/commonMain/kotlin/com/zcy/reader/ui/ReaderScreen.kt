@@ -36,7 +36,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -78,6 +80,8 @@ import kotlin.math.roundToInt
  *
  * [chapters] 与 [chapterLoader] 在同一个 [bookId] 的阅读会话内应保持稳定（不会随重组变化）。
  */
+@OptIn(ExperimentalComposeUiApi::class)
+@Suppress("DEPRECATION")
 @Composable
 fun ReaderScreen(
     bookId: String,
@@ -112,6 +116,8 @@ fun ReaderScreen(
             runCatching { focusRequester.requestFocus() }
         }
     }
+
+    BackHandler(enabled = state.hasOverlays) { state.closeOverlays() }
 
     NewReaderTheme(state.config.theme) {
         val density = LocalDensity.current

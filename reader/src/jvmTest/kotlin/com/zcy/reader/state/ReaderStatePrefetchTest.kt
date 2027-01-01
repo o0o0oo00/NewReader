@@ -5,19 +5,26 @@ import com.zcy.reader.cache.CachedChapter
 import com.zcy.reader.cache.ChapterCache
 import com.zcy.reader.config.ReaderConfig
 import com.zcy.reader.config.ReaderFontFamily
+import com.zcy.reader.config.ReaderThemeType
 import com.zcy.reader.engine.TextMeasureResult
 import com.zcy.reader.engine.TextMeasurer
 import com.zcy.reader.model.Chapter
 import com.zcy.reader.model.ChapterContent
 import com.zcy.reader.model.ChapterContentLoader
+import com.zcy.reader.model.ReaderBookmark
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -200,6 +207,76 @@ class ReaderStatePrefetchTest {
         state.seekToChapter(0, 0)
         awaitUntil { state.currentChapterIndex == 0 && state.currentPageCount > 0 && !state.isPreparing }
         assertEquals(callsOfCh0, loader.calls.count { it == "ch0" }, "revisiting an evicted chapter re-layouts from memory without loader")
+    }
+
+    @Test
+    fun closeOverlaysClosesPanelsBeforeBars() = runBlocking<Unit> {
+        val state = createState(chapters(1), TestLoader())
+        awaitUntil { state.ready && state.currentPageCount > 0 && !state.isPreparing }
+
+        state.toggleBars()
+        state.toggleSettings()
+        assertTrue(state.hasOverlays)
+        assertTrue(state.closeOverlays())
+        assertFalse(state.showSettings)
+        assertTrue(state.showBars)
+        assertTrue(state.closeOverlays())
+        assertFalse(state.showBars)
+        assertFalse(state.closeOverlays())
+    }
+
+    @Test
+    fun persistenceWritesSurviveScopeCancellation() = runBlocking<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        val savedProgress = AtomicReference<ReaderProgress?>(null)
+        val savedBookmarks = AtomicReference<List<ReaderBookmark>>(emptyList())
+        val savedConfig = AtomicReference<ReaderConfig?>(null)
+        val store = object : ReaderStateStore {
+            override suspend fun loadSettings(): ReaderConfig? = null
+            override suspend fun saveSettings(config: ReaderConfig) {
+                gate.await()
+                savedConfig.set(config)
+            }
+            override suspend fun loadProgress(bookId: String): ReaderProgress? = null
+            override suspend fun saveProgress(bookId: String, progress: ReaderProgress) {
+                gate.await()
+                savedProgress.set(progress)
+            }
+            override suspend fun loadBookmarks(bookId: String): List<ReaderBookmark> = emptyList()
+            override suspend fun saveBookmarks(bookId: String, bookmarks: List<ReaderBookmark>) {
+                gate.await()
+                savedBookmarks.set(bookmarks)
+            }
+        }
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + Dispatchers.Default)
+        val state = ReaderState(
+            bookId = "book",
+            chapters = chapters(2),
+            loader = TestLoader(),
+            store = store,
+            scope = scope,
+            initialConfig = ReaderConfig(),
+        )
+        state.onLayoutSpecChanged(ReaderLayoutSpec(320, 600, density, measurer))
+        state.restore()
+        awaitUntil { state.ready && state.currentPageCount > 0 && !state.isPreparing }
+
+        state.updateConfig(state.config.copy(theme = ReaderThemeType.DARK))
+        state.toggleBookmark()
+        state.seekToChapter(1, 0)
+        awaitUntil { state.seekRequest?.chapterIndex == 1 }
+        state.onSeekHandled(state.seekRequest!!)
+
+        // 模拟离开阅读页：取消作用域后再放行被阻塞的写入，三项写入都应完成
+        scope.cancel()
+        gate.complete(Unit)
+        awaitUntil {
+            savedProgress.get() != null && savedBookmarks.get().isNotEmpty() && savedConfig.get() != null
+        }
+        assertEquals(ReaderProgress(1, 0), savedProgress.get())
+        assertEquals(1, savedBookmarks.get().size)
+        assertEquals(ReaderThemeType.DARK, savedConfig.get()?.theme)
     }
 
     private class FakeTextMeasurer : TextMeasurer {

@@ -32,7 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +54,9 @@ import com.zcy.reader.source.defaultHttpFetcher
 import com.zcy.reader.state.ReaderProgress
 import com.zcy.reader.state.ReaderStateStore
 import com.zcy.reader.ui.ReaderScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,6 +134,8 @@ private fun localComment(chapterId: String, event: ReaderEvent): CommentSheetDat
  * 双端 sample 共用的示例应用：书架首页 → 本地示例书 / 在线书源（搜索、书源管理、在线阅读），
  * 阅读界面统一嵌入 :reader 的 ReaderScreen；书源解析与抓取由 :source 模块提供。
  */
+@OptIn(ExperimentalComposeUiApi::class)
+@Suppress("DEPRECATION")
 @Composable
 fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
     val repo = remember(dataDir) { SampleRepository(dataDir) }
@@ -143,13 +149,22 @@ fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
     var shelf by remember { mutableStateOf<List<ShelfBook>>(emptyList()) }
     var notice by remember { mutableStateOf<String?>(null) }
     var opening by remember { mutableStateOf(false) }
+    var openJob by remember { mutableStateOf<Job?>(null) }
+    var searchHistory by remember { mutableStateOf<List<String>>(emptyList()) }
+    var shelfProgress by remember { mutableStateOf<Map<String, ReaderProgress>>(emptyMap()) }
 
     LaunchedEffect(Unit) {
         sources = repo.loadSources()
         shelf = repo.loadShelf()
+        searchHistory = repo.loadSearchHistory()
     }
-    LaunchedEffect(route) {
-        if (route == Route.Home) progress = runCatching { stateStore.loadProgress(SampleBook.id) }.getOrNull()
+    LaunchedEffect(route, shelf) {
+        if (route == Route.Home) {
+            progress = runCatching { stateStore.loadProgress(SampleBook.id) }.getOrNull()
+            shelfProgress = shelf.mapNotNull { b ->
+                runCatching { stateStore.loadProgress(onlineBookId(b)) }.getOrNull()?.let { b.key to it }
+            }.toMap()
+        }
     }
     LaunchedEffect(notice) {
         if (notice != null) {
@@ -179,23 +194,38 @@ fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
             notice = "找不到对应书源，请先导入"
             return
         }
-        scope.launch {
+        openJob?.cancel()
+        openJob = scope.launch {
             opening = true
-            val result = runCatching { withContext(Dispatchers.Default) { engine.toc(source, book.bookUrl) } }
-            opening = false
-            result.onSuccess { list ->
+            try {
+                val list = withContext(Dispatchers.Default) { engine.toc(source, book.bookUrl) }
                 if (list.isEmpty()) {
                     notice = "目录为空，书源规则可能不匹配"
-                    return@onSuccess
+                    return@launch
                 }
                 val chapters = list.mapIndexed { i, c -> Chapter(id = c.url, title = c.title, index = i, updatedAt = c.updatedAt) }
                 val loader = ChapterContentLoader { chapterId ->
                     withContext(Dispatchers.Default) { ChapterContent(content = engine.content(source, chapterId)) }
                 }
                 route = Route.OnlineReader(book, chapters, loader)
-            }.onFailure { e ->
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 notice = "目录加载失败：${e.message ?: e::class.simpleName ?: "网络错误"}"
+            } finally {
+                opening = false
+                openJob = null
             }
+        }
+    }
+
+    BackHandler(enabled = opening || route != Route.Home) {
+        if (opening) {
+            openJob?.cancel()
+            openJob = null
+            opening = false
+        } else {
+            route = Route.Home
         }
     }
 
@@ -205,6 +235,7 @@ fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
                 progress = progress,
                 sources = sources,
                 shelf = shelf,
+                shelfProgress = shelfProgress,
                 onOpenLocal = { route = Route.LocalReader },
                 onOpenSearch = { route = Route.Search },
                 onOpenSources = { route = Route.Sources },
@@ -224,6 +255,21 @@ fun SampleReaderApp(stateStore: ReaderStateStore, dataDir: String) {
             Route.Search -> SampleSearchScreen(
                 sources = sources,
                 shelf = shelf,
+                history = searchHistory,
+                onRememberQuery = { raw ->
+                    val updated = rememberSearchQuery(searchHistory, raw)
+                    if (updated != searchHistory) {
+                        searchHistory = updated
+                        scope.launch { repo.saveSearchHistory(updated) }
+                    }
+                },
+                onClearHistory = {
+                    if (searchHistory.isNotEmpty()) {
+                        searchHistory = emptyList()
+                        scope.launch { repo.saveSearchHistory(emptyList()) }
+                    }
+                },
+                onOpenSources = { route = Route.Sources },
                 onBack = { route = Route.Home },
                 onOpen = { result ->
                     val book = result.toShelfBook()

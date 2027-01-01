@@ -53,13 +53,13 @@ adb install -r sample/android/build/outputs/apk/debug/android-debug.apk
 
 <p><img src="docs/images/sources.png" alt="书源管理" width="420" /></p>
 
-**③ 搜索**：首页点「搜索」→ 输入书名或作者（如 `斗罗大陆`）→ 点「搜索」。会并发请求所有已启用书源，结果显示书名、作者、来源书源、分类与简介；也可以直接点「试试搜索」里的词条。点「加入书架」收藏，或直接点「阅读」（会自动加入书架）。
+**③ 搜索**：首页点「搜索」→ 输入书名或作者（如 `斗罗大陆`）→ 点「搜索」。会并发请求所有已启用书源，结果显示书名、作者、来源书源、分类与简介；也可以直接点「试试搜索」里的词条。搜过的关键词会记在「最近搜索」里（保留最近 8 条，可点「清空」）；还没导入书源或全部禁用时，空状态会直接引导到书源管理。点「加入书架」收藏，或直接点「阅读」（会自动加入书架）。
 
 <p><img src="docs/images/search.png" alt="搜索结果" width="420" /></p>
 
 > 公网书源多数依赖 JS 规则（起点、番茄等），简版会跳过或只取非 JS 部分，所以一次搜索常常只有部分书源出结果（界面会提示「N 个书源出错」）。实测 XIU2 合集里的「酷我小说」（`http://appi.kuwo.cn`，纯 JSON API）可以搜索、拉取 700+ 章目录并完整阅读。
 
-**④ 书架与阅读**：返回首页，「在线书架」列出已收藏的在线书，点卡片继续阅读（恢复上次进度），点「移除」从书架删除并清掉该书的章节缓存。在线阅读与本地书完全一致：目录 / 书签 / 设置 / 点击翻页 / 进度保存。
+**④ 书架与阅读**：返回首页，「在线书架」列出已收藏的在线书，卡片上会显示上次读到的章节与页码，点卡片继续阅读（恢复上次进度），点「移除」从书架删除并清掉该书的章节缓存。在线阅读与本地书完全一致：目录 / 书签 / 设置 / 点击翻页 / 进度保存。阅读页内按系统返回（桌面按 `Esc`）会先关面板、再收菜单栏，再按一次才返回首页；打开在线书加载目录时按返回可取消。
 
 **离线试用（不用公网书源）**：
 
@@ -79,6 +79,7 @@ python sample/mock/server.py
 | --- | --- | --- |
 | `sources.json` | 已导入书源 | 示例 `SampleRepository` 管理 |
 | `shelf.json` | 在线书架 | 示例 `SampleRepository` 管理 |
+| `search_history.json` | 最近搜索关键词 | 示例 `SampleRepository` 管理，最多保留 8 条 |
 | `chapters/` | 章节正文缓存 | `JsonFileChapterCache`；首页底部「清除缓存」一键清空 |
 | `settings.json` / `progress.json` / `bookmarks.json` | 阅读设置 / 进度 / 书签 | `JsonFileReaderStateStore` |
 
@@ -107,6 +108,7 @@ ReaderScreen(
 - **更新时间从哪来**：目录数据里能拿到章节更新时间就填进 `Chapter.updatedAt`（`:source` 模块已把 Legado 目录规则的 `updateTime`（数值时间戳）映射到 `SourceChapter.updatedAt`）；拿不到就留 `null`。
 - **缓存清理**：`chapterCache.clearBook(bookId)` 按书删除，`chapterCache.clearAll()` 清空。缓存不设容量上限，由宿主决定何时清理。
 - **可调参数**：预取与 LRU 的默认值在 `ReaderState` 的私有伴生对象里（`PREFETCH_MAX_CHAPTERS_PER_SIDE = 3`、`PREFETCH_MAX_CHARS = 30_000`、`MAX_CACHED_CHAPTERS = 16`）。
+- **返回与退出**：阅读器内置 `ui-backhandler`（`reader/build.gradle.kts` 已声明该依赖，宿主无需额外配置），按系统返回 / 桌面 `Esc` 时先关闭设置 / 目录 / 书签面板，没有面板时收起菜单栏，都没有时不再消费、交还宿主处理；宿主也可以继续用 `onBack` 只控制顶部返回按钮。
 - 批注（段评 / 句评）、书签、设置、目录、点击翻页都不用宿主实现，数据由 `ChapterContent` 携带。
 
 ### 4. 在自己的 App 里用书源模块（`:source`）
@@ -147,19 +149,21 @@ val text = engine.content(source, chapters.first().url)      // 纯文本，段�
   - 预取：当前章优先加载并排版，成功后再预取周边。**先上后下**（往上回翻最容易看到加载中）；**章数 + 字数双上限**（每侧最多 3 章、两侧累计约 3 万字，每侧至少保底 1 章）；同一章只发一次请求，切到正在预取的章会复用进行中的加载。
   - 内存：分页排版结果按 LRU 保留最近 16 章，淘汰分页但保留正文（回来时直接重排，不再请求）；切换字体 / 字号 / 行距时已加载的正文不重复请求。
   - 本地缓存（可选）：传入 `ChapterCache` 后先查缓存，命中且未过期直接使用、不再调用 loader；缓存的章节带 `updatedAt`（来自书源更新时间，如 Legado 目录规则的 `updateTime`），与当前 `Chapter.updatedAt` 比较变旧才算过期，任一为 null 时**永不过期**；过期先展示旧内容再后台刷新，刷新失败仍用旧缓存兜底；只有无缓存且 loader 失败才报加载失败。内置 `JsonFileChapterCache(directory)`（每章一个 JSON 文件、原子写入、不设容量上限，提供 `clearBook` / `clearAll` 手动清理）。
-- **桌面交互**：方向键 / `PageUp` / `PageDown` / 空格翻页，横滑模式下鼠标滚轮翻页。
+- **桌面交互**：方向键 / `PageUp` / `PageDown` / 空格翻页，横滑模式下鼠标滚轮翻页，`Esc` 逐级关闭面板与菜单。Android 返回键同效（见 [交互一览](#4-交互一览)）。
 - **可插拔持久化**：内置 `JsonFileReaderStateStore`（跨平台文件实现，写入使用临时文件 + 原子替换）和 `InMemoryReaderStateStore`，宿主可以实现 `ReaderStateStore` 接入数据库或云端。
 - **书源阅读简版（`source/` 模块）**：导入 Legado 书源 JSON（粘贴文本、书源列表链接或 `legado://import/bookSource?src=...` 链接）→ 多书源并发搜索 → 加入在线书架 → 按书源规则抓取目录与正文并交给 `ReaderScreen` 阅读，阅读进度按书独立保存。规则引擎参考了 [MoRead-Windows](https://github.com/RoutineMiku/MoRead-Windows)。
   - 规则子集：CSS 选择器与 `@text/@href/@src/@html/@owntext/@textNodes`、旧版 `class.x@tag.a@text` 语法、`.N` 下标、`!N` / `!N:M` 跳过、`text.文字@attr`、`||` 备选、`&&` 合并、`##正则##替换` / `###`、JSONPath（`$.a.b[*].c`、`..desc`，`@json:` 前缀）与 JSON 字段直读、`{{$.字段}}` JSON 模板（如 `bookUrl: /api/book/{{$.book_id}}`）、单属性规则；`searchUrl` 支持 `{{key}}` / `{key}` / `%s` 与 `{{page}}` 占位，`,{...}` 选项支持 POST、body、headers、charset（单引号写法也兼容）。
   - JSON 书源：`ruleBookInfo.init`（如 `$.data`）与 `ruleBookInfo.tocUrl`（可再套 `{{$.字段}}` 模板）会先取书籍详情再拉目录，`ruleToc` / `ruleContent` 用 JSONPath 逐项求值。
   - JS 规则（`@js:`、`<js>`）不支持：纯 JS 字段返回空；`前缀@js:...` 保留 JS 之前的前缀（如 `{{$.category_name}}@js:...` 仍能取到分类）；`searchUrl` 是纯 JS 的书源搜索时直接跳过。
+  - 分页规则：`nextTocUrl`（目录分页）与 `nextContentUrl`（正文分页）会逐页抓取并合并结果，自动去重、跳过回链并限制最大页数（目录 50 页 / 正文 30 页），防止分页规则写错时死循环；正文分页按段落顺序拼接。
+  - 编码：书源 `charset` 字段对搜索、目录与正文抓取都生效，未填时按响应头 / 页面 meta 自动探测（UTF-8 / GBK）。
   - 目录 / 正文规则缺失或匹配为空时，使用常见站点结构的兜底选择器；抓取层内置 gzip、常见字符集探测（UTF-8 / GBK）和 JSON 源 headers。
 
 ### 当前版本暂未包含
 
 以下能力在当前版本中尚未实现，后续按需补充：
 
-- 书源简版：JS 规则（`@js:`、`<js>`、`{{}}` 表达式）、XPath 规则、发现页、换源、目录 / 正文翻页合并（`nextTocUrl` / `nextContentUrl`）、登录与 WebView 验证、漫画。公网书源里相当一部分依赖 JS 规则，简版只能加载非 JS 规则的书源（示例实测：XIU2 书源合集里的「酷我小说」JSON API 全书可搜、可读、目录 712 章）。书源内 `charset` 字段暂不使用，编码按响应头 / 页面 meta 及搜索选项 `charset` 探测。
+- 书源简版：JS 规则（`@js:`、`<js>`、`{{}}` 表达式）、XPath 规则、发现页、换源、登录与 WebView 验证、漫画。公网书源里相当一部分依赖 JS 规则，简版只能加载非 JS 规则的书源（示例实测：XIU2 书源合集里的「酷我小说」JSON API 全书可搜、可读、目录 712 章）。
 - 自动滚动、繁体切换、自定义背景色（只保留真实生效的能力，不放置无效开关）。
 - 章内搜索、划词笔记面板（目前仅提供选择 / 批注点击事件回调；示例中通过 `ModalBottomSheet` 演示段评 / 句评弹层）。
 - iOS / Web 目标（公共代码与 expect/actual 边界已按多端设计预留，但尚未配置目标与 CI）。
@@ -222,7 +226,7 @@ fun ReaderScreen(
 - `chapters` 与 `chapterLoader` 在同一个 `bookId` 的阅读会话内应保持稳定（不要随重组变化）；切换书籍时用不同的 `bookId` 重建。
 - `stateStore` 为 `null` 时设置和进度只保存在内存中，宿主退出即丢失。
 - `chapterCache` 为 `null` 时不落盘；传入 `JsonFileChapterCache(directory)` 后正文先读本地缓存，命中且未过期不再调用 `chapterLoader`。
-- `onBack` 非空时顶部栏显示返回按钮，点击时回调宿主；阅读器不处理系统返回键。
+- `onBack` 非空时顶部栏显示返回按钮，点击时回调宿主；系统返回 / 桌面 `Esc` 由阅读器先处理面板与菜单栏，没有可关闭的遮罩时交还宿主。
 - 界面会自行处理状态栏 / 导航栏安全区（`safeDrawingPadding`）与主题配色。
 
 ### 2. 章节与批注数据契约
@@ -292,6 +296,7 @@ interface ReaderStateStore {
 | 横滑模式 | 左右滑动翻页；章末 / 章首边界页自动切换章节；鼠标滚轮上下翻页 |
 | 竖滑模式 | 连续滚动，滚过章首 / 章尾边界页自动加载相邻章节 |
 | 键盘（桌面） | `←` `→` `↑` `↓`、`PageUp`、`PageDown`、空格翻页（含小键盘方向键） |
+| 系统返回（Android）/ `Esc`（桌面） | 先关设置 / 目录 / 书签面板；没有面板时收起菜单栏；都没有时不消费、交还宿主 |
 
 ### 5. 以源码模块引入宿主工程
 
@@ -364,7 +369,7 @@ NewReader/
 - [ ] Maven 发布（`com.zcy.reader` 坐标），降低宿主接入成本。
 - [ ] 章内搜索、划词笔记与批注面板 UI。
 - [ ] 自动滚动、繁体切换、自定义背景色等可选阅读增强。
-- [ ] 书源模块：JS 规则支持（或接入 QuickJS）、发现页、换源、目录 / 正文翻页合并、书源导出与在线书源订阅。
+- [ ] 书源模块：JS 规则支持（或接入 QuickJS）、发现页、换源、书源导出与在线书源订阅。
 - [ ] 内置字体资源（目前字体切换使用系统字体族，中文在部分桌面系统上可能回退到同一字体）。
 
 ## 许可证

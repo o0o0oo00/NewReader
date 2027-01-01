@@ -76,6 +76,42 @@ class SourceEngineTest {
             ]}"""
         }
         json("/api/book/b1/chapters/c1") { """{"code":200,"data":{"content":"JSON 第一段。\nJSON 第二段。"}}""" }
+        html("/book/3/") {
+            """
+            <html><body>
+              <div id="list"><dl>
+                <dd><a href="/book/3/1.html">第一章 上</a></dd>
+              </dl></div>
+              <a class="next" href="/book/3/index_2.html">下一页</a>
+            </body></html>
+            """.trimIndent()
+        }
+        html("/book/3/index_2.html") {
+            """
+            <html><body>
+              <div id="list"><dl>
+                <dd><a href="/book/3/1.html">第一章 上</a></dd>
+                <dd><a href="/book/3/2.html">第二章 下</a></dd>
+              </dl></div>
+              <a class="next" href="/book/3/">返回第一页</a>
+            </body></html>
+            """.trimIndent()
+        }
+        html("/book/3/1.html") {
+            """
+            <html><body>
+              <div id="content"><p>第一页第一段</p><p>第一页第二段</p></div>
+              <a class="next" href="1_2.html">下一页</a>
+            </body></html>
+            """.trimIndent()
+        }
+        html("/book/3/1_2.html") {
+            """
+            <html><body>
+              <div id="content"><p>第二页第一段</p></div>
+            </body></html>
+            """.trimIndent()
+        }
         server.start()
         try {
             block("http://127.0.0.1:${server.address.port}")
@@ -177,6 +213,31 @@ class SourceEngineTest {
 
             val content = engine.content(src, chapters[0].url)
             assertEquals("JSON 第一段。\nJSON 第二段。", content)
+        }
+    }
+
+    @Test
+    fun nextTocUrlAndNextContentUrlPaginateWithoutLoops() = runBlocking {
+        withServer { base ->
+            val engine = SourceEngine()
+            val src = source(base).copy(
+                ruleToc = TocRule(
+                    chapterList = "id.list@tag.dd",
+                    chapterName = "tag.a@text",
+                    chapterUrl = "tag.a@href",
+                    nextTocUrl = "a.next@href",
+                ),
+                ruleContent = ContentRule(content = "id.content@html", nextContentUrl = "a.next@href"),
+            )
+
+            // 目录两页合并，第二页重复的第一章按 URL 去重，指向第一页的“下一页”不会死循环
+            val chapters = engine.toc(src, "$base/book/3/")
+            assertEquals(listOf("第一章 上", "第二章 下"), chapters.map { it.title })
+            assertEquals("$base/book/3/2.html", chapters[1].url)
+
+            // 正文两页合并
+            val content = engine.content(src, chapters[0].url)
+            assertEquals("第一页第一段\n第一页第二段\n第二页第一段", content)
         }
     }
 }

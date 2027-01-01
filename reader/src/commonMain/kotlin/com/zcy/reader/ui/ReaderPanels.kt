@@ -3,6 +3,7 @@ package com.zcy.reader.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -168,6 +170,7 @@ internal fun BoxScope.ReaderSettingsPanel(state: ReaderState) {
             .heightIn(max = 580.dp)
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(MaterialTheme.colorScheme.surface)
+            .pointerInput(Unit) { detectTapGestures { } }
             .verticalScroll(rememberScrollState())
             .padding(top = 8.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -271,12 +274,13 @@ private fun ThemeSection(current: ReaderThemeType, onSelected: (ReaderThemeType)
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             listOf(
-                Triple(ReaderThemeType.LIGHT, "浅色", Color(0xFFF8F9FA)),
-                Triple(ReaderThemeType.DARK, "深色", Color(0xFF1E1E1E)),
-                Triple(ReaderThemeType.GREEN, "护眼", Color(0xFFE8F5E9)),
-                Triple(ReaderThemeType.YELLOW, "暖阳", Color(0xFFFFF8E1)),
-            ).forEach { (theme, name, previewColor) ->
+                ReaderThemeType.LIGHT to "浅色",
+                ReaderThemeType.DARK to "深色",
+                ReaderThemeType.GREEN to "护眼",
+                ReaderThemeType.YELLOW to "暖阳",
+            ).forEach { (theme, name) ->
                 val selected = current == theme
+                val previewColor = theme.colorScheme().background
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.weight(1f),
@@ -293,7 +297,7 @@ private fun ThemeSection(current: ReaderThemeType, onSelected: (ReaderThemeType)
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "已选择",
-                                tint = if (theme == ReaderThemeType.DARK) Color.White else MaterialTheme.colorScheme.primary,
+                                tint = if (theme == ReaderThemeType.DARK) Color.White else theme.colorScheme().primary,
                             )
                         }
                     }
@@ -563,7 +567,8 @@ internal fun BoxScope.ReaderTocSheet(state: ReaderState) {
             .fillMaxWidth()
             .fillMaxHeight(0.72f)
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MaterialTheme.colorScheme.surface)
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Text(
             text = "目录 · 共 ${state.chapters.size} 章",
@@ -634,7 +639,8 @@ internal fun BoxScope.ReaderBookmarksSheet(state: ReaderState) {
             .fillMaxWidth()
             .fillMaxHeight(0.55f)
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MaterialTheme.colorScheme.surface)
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Text(
             text = "书签 · 共 ${bookmarks.size} 个",

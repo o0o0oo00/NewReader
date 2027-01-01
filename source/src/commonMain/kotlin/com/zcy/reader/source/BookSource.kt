@@ -160,6 +160,6 @@ object LegadoSourceParser {
 
     private fun JsonObject.str(key: String): String {
         val v = this[key] as? JsonPrimitive ?: return ""
-        return if (v.isString) v.content else v.content
+        return v.content
     }
 }

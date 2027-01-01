@@ -33,7 +33,14 @@ class SourceEngine(private val http: HttpFetcher = defaultHttpFetcher()) {
         val headers = headersFor(source) + (opt?.obj("headers")?.let(::stringMap) ?: emptyMap())
         val body = if (method == "POST") fillTemplate(opt?.str("body").orEmpty(), key) else null
         val page = http.fetch(
-            HttpRequest(url, method, headers, body, charset = opt?.str("charset")?.takeIf { it.isNotBlank() })
+            HttpRequest(
+                url,
+                method,
+                headers,
+                body,
+                charset = opt?.str("charset")?.takeIf { it.isNotBlank() }
+                    ?: source.charset.takeIf { it.isNotBlank() },
+            )
         )
         val json = parseJson(page.body)
         val doc = if (json == null) runCatching { Ksoup.parse(page.body, page.url) }.getOrNull() else null
@@ -85,8 +92,8 @@ class SourceEngine(private val http: HttpFetcher = defaultHttpFetcher()) {
         val tocUrlRule = source.ruleBookInfo.tocUrl.trim()
         var tocUrl: String? = null
         var tocJson: JsonElement? = null
-        var tocHtmlPage: HttpResponse? = null
         var tocDoc: Element? = null
+        var tocPageUrl = page.url
 
         if (pageJson != null) {
             if (tocUrlRule.isNotEmpty()) {
@@ -100,40 +107,80 @@ class SourceEngine(private val http: HttpFetcher = defaultHttpFetcher()) {
                 val t = RuleEngine.evalFirst(tocUrlRule, RuleContext(doc, page.url))
                 if (t.isNotBlank()) tocUrl = resolveUrl(page.url, t)
             }
-            if (tocUrl == null) {
-                tocHtmlPage = page
-                tocDoc = doc
-            }
+            if (tocUrl == null) tocDoc = doc
         }
         if (tocUrl != null) {
             val tp = fetchPage(source, tocUrl)
-            tocHtmlPage = tp
+            tocPageUrl = tp.url
             tocJson = parseJson(tp.body)
             tocDoc = if (tocJson == null) Ksoup.parse(tp.body, tp.url) else null
         }
-        val tocPageUrl = tocHtmlPage?.url ?: page.url
+        if (tocJson != null && source.ruleToc.chapterList.trim().isBlank()) return emptyList()
 
-        if (tocJson != null) {
-            val listRule = source.ruleToc.chapterList.trim()
-            if (listRule.isBlank()) return emptyList()
-            val items = jsonList(tocJson, listRule)
-            val out = ArrayList<SourceChapter>()
-            val seen = HashSet<String>()
-            for (item in items.take(5000)) {
-                val ctx = RuleContext(baseUrl = tocPageUrl, json = item)
-                val title = RuleEngine.evalFirst(source.ruleToc.chapterName, ctx)
-                    .replace(Regex("\\s+"), " ").trim().take(80)
-                val href = RuleEngine.evalFirst(source.ruleToc.chapterUrl, ctx)
-                if (title.isEmpty() || href.isBlank()) continue
-                val url = resolveUrl(tocPageUrl, href)
-                if (url.isBlank() || !seen.add(url)) continue
-                val updatedAt = parseTimestamp(RuleEngine.evalFirst(source.ruleToc.updateTime, ctx))
-                out += SourceChapter(title, url, updatedAt)
+        val out = ArrayList<SourceChapter>()
+        val seen = HashSet<String>()
+        val seenPages = HashSet<String>()
+        seenPages.add(tocPageUrl)
+        var curJson = tocJson
+        var curDoc = tocDoc
+        var curUrl = tocPageUrl
+        var pageCount = 0
+        while (pageCount < MAX_TOC_PAGES) {
+            pageCount++
+            val before = out.size
+            when {
+                curJson != null -> appendJsonToc(source, curJson, curUrl, out, seen)
+                curDoc != null -> appendHtmlToc(source, curDoc, curUrl, out, seen)
+                else -> break
             }
-            return out
+            // HTML 目录首页可能只放了“下一页”链接而没有章节；后续页拿不到新章节就停止
+            if (pageCount > 1 && out.size == before) break
+            val nextRule = source.ruleToc.nextTocUrl.trim()
+            if (nextRule.isEmpty()) break
+            val ctx = if (curJson != null) {
+                RuleContext(baseUrl = curUrl, json = curJson)
+            } else {
+                curDoc?.let { RuleContext(it, curUrl) } ?: break
+            }
+            val nextRaw = RuleEngine.evalFirst(nextRule, ctx)
+            val nextUrl = if (nextRaw.isBlank()) "" else resolveUrl(curUrl, nextRaw)
+            if (nextUrl.isBlank() || !seenPages.add(nextUrl)) break
+            val np = fetchPage(source, nextUrl)
+            curUrl = np.url
+            curJson = parseJson(np.body)
+            curDoc = if (curJson == null) Ksoup.parse(np.body, np.url) else null
         }
+        return out
+    }
 
-        val doc = tocDoc ?: return emptyList()
+    private fun appendJsonToc(
+        source: BookSource,
+        json: JsonElement,
+        baseUrl: String,
+        out: MutableList<SourceChapter>,
+        seen: MutableSet<String>,
+    ) {
+        val items = jsonList(json, source.ruleToc.chapterList.trim())
+        for (item in items.take(5000)) {
+            val ctx = RuleContext(baseUrl = baseUrl, json = item)
+            val title = RuleEngine.evalFirst(source.ruleToc.chapterName, ctx)
+                .replace(Regex("\\s+"), " ").trim().take(80)
+            val href = RuleEngine.evalFirst(source.ruleToc.chapterUrl, ctx)
+            if (title.isEmpty() || href.isBlank()) continue
+            val url = resolveUrl(baseUrl, href)
+            if (url.isBlank() || !seen.add(url)) continue
+            val updatedAt = parseTimestamp(RuleEngine.evalFirst(source.ruleToc.updateTime, ctx))
+            out += SourceChapter(title, url, updatedAt)
+        }
+    }
+
+    private fun appendHtmlToc(
+        source: BookSource,
+        doc: Element,
+        baseUrl: String,
+        out: MutableList<SourceChapter>,
+        seen: MutableSet<String>,
+    ) {
         var nodes: List<Element> = RuleEngine.selectNodes(doc, source.ruleToc.chapterList)
         if (nodes.isEmpty()) {
             for (sel in FALLBACK_TOC) {
@@ -144,52 +191,66 @@ class SourceEngine(private val http: HttpFetcher = defaultHttpFetcher()) {
                 }
             }
         }
-        val out = ArrayList<SourceChapter>()
-        val seen = HashSet<String>()
         for (node in nodes.take(5000)) {
-            val ctx = RuleContext(node, tocPageUrl)
+            val ctx = RuleContext(node, baseUrl)
             val title = RuleEngine.evalFirst(source.ruleToc.chapterName, ctx)
                 .ifBlank { node.text() }
                 .replace(Regex("\\s+"), " ").trim().take(80)
             val href = RuleEngine.evalFirst(source.ruleToc.chapterUrl, ctx)
             if (title.isEmpty() || href.isBlank()) continue
-            val url = resolveUrl(tocPageUrl, href)
+            val url = resolveUrl(baseUrl, href)
             if (url.isBlank() || !seen.add(url)) continue
             val updatedAt = parseTimestamp(RuleEngine.evalFirst(source.ruleToc.updateTime, ctx))
             out += SourceChapter(title, url, updatedAt)
         }
-        return out
     }
 
     suspend fun content(source: BookSource, chapterUrl: String): String {
-        val page = fetchPage(source, chapterUrl)
-        val json = parseJson(page.body)
-        if (json != null) {
-            val raw = RuleEngine.evalList(source.ruleContent.content, RuleContext(baseUrl = page.url, json = json))
+        val paras = ArrayList<String>()
+        val seen = HashSet<String>()
+        var url: String? = chapterUrl
+        var pages = 0
+        while (pages < MAX_CONTENT_PAGES) {
+            val current = url ?: break
+            if (!seen.add(current)) break
+            pages++
+            val page = fetchPage(source, current)
+            val json = parseJson(page.body)
+            val doc = if (json == null) Ksoup.parse(page.body, page.url) else null
+            val ctx = if (json != null) {
+                RuleContext(baseUrl = page.url, json = json)
+            } else {
+                RuleContext(doc!!, page.url)
+            }
+            val raw = RuleEngine.evalList(source.ruleContent.content, ctx)
                 .firstOrNull { it.isNotBlank() }
                 .orEmpty()
-            return toParagraphs(raw, page.url).joinToString("\n")
-        }
-        val doc = Ksoup.parse(page.body, page.url)
-        val raw = RuleEngine.evalList(source.ruleContent.content, RuleContext(doc, page.url))
-            .firstOrNull { it.isNotBlank() }
-            .orEmpty()
-        var paras = toParagraphs(raw, page.url)
-        if (paras.sumOf { it.length } < 60) {
-            var best = paras
-            for (sel in FALLBACK_CONTENT) {
-                val el = runCatching { doc.select(sel).firstOrNull() }.getOrNull() ?: continue
-                val cand = htmlToParagraphs(el.html(), page.url)
-                if (cand.sumOf { it.length } > best.sumOf { it.length }) best = cand
+            var pageParas = toParagraphs(raw, page.url)
+            if (json == null && doc != null && pageParas.sumOf { it.length } < 60) {
+                var best = pageParas
+                for (sel in FALLBACK_CONTENT) {
+                    val el = runCatching { doc.select(sel).firstOrNull() }.getOrNull() ?: continue
+                    val cand = htmlToParagraphs(el.html(), page.url)
+                    if (cand.sumOf { it.length } > best.sumOf { it.length }) best = cand
+                }
+                if (best.isNotEmpty()) pageParas = best
             }
-            if (best.isNotEmpty()) paras = best
+            paras += pageParas
+            val nextRule = source.ruleContent.nextContentUrl.trim()
+            url = if (nextRule.isEmpty()) null else {
+                val next = RuleEngine.evalFirst(nextRule, ctx)
+                val resolved = if (next.isBlank()) "" else resolveUrl(page.url, next)
+                resolved.takeIf { it.isNotBlank() && it != page.url && it != current }
+            }
         }
         return paras.joinToString("\n")
     }
 
     private suspend fun fetchPage(source: BookSource, url: String): HttpResponse {
         val headers = headersFor(source) + ("Referer" to source.url)
-        return http.fetch(HttpRequest(url, headers = headers))
+        return http.fetch(
+            HttpRequest(url, headers = headers, charset = source.charset.takeIf { it.isNotBlank() })
+        )
     }
 
     private fun toParagraphs(raw: String, baseUrl: String): List<String> {
@@ -272,6 +333,8 @@ class SourceEngine(private val http: HttpFetcher = defaultHttpFetcher()) {
     private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 
     private companion object {
+        const val MAX_TOC_PAGES = 50
+        const val MAX_CONTENT_PAGES = 30
         val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
         // Android ICU 不允许未转义的右花括号，这里全部转义
         val PLACEHOLDER = Regex("\\{\\{\\s*key\\s*\\}\\}|\\{key\\}|%s", RegexOption.IGNORE_CASE)

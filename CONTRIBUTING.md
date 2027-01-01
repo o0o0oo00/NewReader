@@ -10,7 +10,7 @@
 
 ```powershell
 # 编译并运行全部 JVM 测试
-./gradlew :reader:jvmTest
+./gradlew :reader:jvmTest :source:jvmTest
 
 # 编译 Desktop / Android 目标
 ./gradlew :sample:desktop:compileKotlin :sample:android:assembleDebug
@@ -23,18 +23,19 @@
 
 ## 代码结构
 
-- `reader/`：唯一需要维护的库模块（KMP：`android` + `jvm`）。
+- `reader/`：阅读器库模块（KMP：`android` + `jvm`）。
   - `commonMain`：排版引擎（`engine/`）、数据模型（`model/`）、配置与事件（`config/`、`event/`）、状态与持久化（`state/`）、Compose UI（`ui/`）。
   - `androidMain` / `jvmMain`：平台测量实现与文件 IO 的 `actual`。
-- `sample/`：仅用于演示与手动验证，`sample/shared` 放双端共用代码。
+- `source/`：简版 Legado 书源规则引擎（KMP：`android` + `jvm`，不依赖 Compose），包含书源解析、`RuleEngine`、`SourceEngine` 与 HTTP 抓取。
+- `sample/`：仅用于演示与手动验证，`sample/shared` 放双端共用代码，`sample/mock` 是离线演示用的本地假书站与书源。
 - 排版相关逻辑保持为纯函数（`layoutPages` 不读写全局状态），便于单测与后续扩展到 iOS / Web。
 
 ## 编码约定
 
-- 使用 Kotlin 官方代码风格；提交前可执行 `./gradlew :reader:jvmTest` 检查。
+- 使用 Kotlin 官方代码风格；提交前可执行 `./gradlew :reader:jvmTest :source:jvmTest` 检查。
 - 公共 API 放在 `com.zcy.reader` 下的公开包中，平台差异通过 `internal expect` / `actual` 隔离；不要在公共代码里直接引用 `android.*` 或 `java.*`（放到对应 source set）。
 - 修改依赖版本时，请同时更新 `gradle/libs.versions.toml` 与 `reader/build.gradle.kts` 中的版本常量（模块脚本保持自包含，方便宿主直接复制）。
-- 改动排版引擎时请补充或更新 `reader/src/commonTest` 中的测试；改动持久化逻辑时请更新 `reader/src/jvmTest` 的测试。
+- 改动排版引擎时请补充或更新 `reader/src/commonTest` 中的测试；改动持久化或阅读状态逻辑时更新 `reader/src/jvmTest` 的测试；改动书源解析 / 规则引擎时更新 `source/` 下的测试（规则用 `commonTest`，抓取与分页用 `jvmTest`）。
 - 涉及 UI / 交互的改动，请在 PR 描述中说明验证过的平台（Desktop / Android）与路径（例如“横滑跨章”“深色主题设置持久化”“书签添加 / 跳转 / 删除”“点击左右区域翻页”）；没有条件验证的场景请如实注明。
 - 避免引入与当前任务无关的重构或格式化改动，保持 diff 聚焦。
 

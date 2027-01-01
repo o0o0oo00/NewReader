@@ -34,6 +34,7 @@ kotlin {
             implementation("org.jetbrains.compose.runtime:runtime:$composeVersion")
             implementation("org.jetbrains.compose.foundation:foundation:$composeVersion")
             implementation("org.jetbrains.compose.ui:ui:$composeVersion")
+            implementation("org.jetbrains.compose.ui:ui-backhandler:$composeVersion")
             implementation("org.jetbrains.compose.material3:material3:$composeMaterial3Version")
             implementation("org.jetbrains.compose.material:material-icons-core:$composeMaterialIconsVersion")
             implementation("org.jetbrains.compose.material:material-icons-extended:$composeMaterialIconsVersion")

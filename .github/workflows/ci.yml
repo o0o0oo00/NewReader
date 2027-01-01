@@ -32,4 +32,4 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
       - name: Run tests and build samples
-        run: gradle :reader:jvmTest :sample:desktop:compileKotlin :sample:android:assembleDebug --console=plain --stacktrace
+        run: gradle :reader:jvmTest :source:jvmTest :sample:desktop:compileKotlin :sample:android:assembleDebug --console=plain --stacktrace
